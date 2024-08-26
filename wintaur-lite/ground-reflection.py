@@ -16,14 +16,14 @@ import scipy.special as sps
 from .constants import c
 
 
-def spherical_wave_correction(num_distance: int | float | np.number | np.ndarray,
-                              ) -> int | float | np.number | np.ndarray:
+def spherical_wave_correction(num_distance: int | float | complex | np.number | np.ndarray,
+                              ) -> complex | np.complexfloating | np.ndarray:
     """
     Determines the spherical wave correction factor of ground reflection (Eq. 3.18 in [1]_).
 
     Parameters
     ----------
-    num_distance: int | float | np.number | np.ndarray
+    num_distance: int | float | complex | np.number | np.ndarray
         Numerical distance(s) (w) as defined by Eq. 3.19 in [1]_.
 
     References
@@ -35,9 +35,10 @@ def spherical_wave_correction(num_distance: int | float | np.number | np.ndarray
     return 1 + 1j * num_distance * np.sqrt(np.pi) * np.exp(-num_distance ** 2) * sps.erfc(-1j * num_distance)
 
 
-def numerical_distance(frequency:  int | float | np.number | np.ndarray, impedance: int | float | np.number | np.ndarray,
+def numerical_distance(frequency:  int | float | np.number | np.ndarray,
+                       impedance: int | float | complex | np.number | np.ndarray,
                        r2: int | float | np.number, theta: int | float | np.number,
-                       ) -> int | float | np.number | np.ndarray:
+                       ) -> complex | np.complexfloating | np.ndarray:
     """
     Determines the numerical distance for the spherical wave correction of ground reflection (Eq. 3.19 in [1]_).
 
@@ -45,7 +46,7 @@ def numerical_distance(frequency:  int | float | np.number | np.ndarray, impedan
     ----------
     frequency:  int | float | np.number | np.ndarray
         Frequenc(y)(ies) at which to calculate the numerical distance (Hz)
-    impedance: int | float | np.number | np.ndarray
+    impedance: int | float | complex | np.number | np.ndarray
         Normalised acoustic surface impedance(s) (Z), corresponding to the input frequenc(y)(ies) (-)
         IMPORTANT: must have same shape as "frequency"!!
     r2: int | float | np.number
@@ -64,7 +65,7 @@ def numerical_distance(frequency:  int | float | np.number | np.ndarray, impedan
 
 
 def ground_impedance(frequency: int | float | np.number | np.ndarray, sigma_e: int | float | np.number,
-                     ) -> int | float | np.number | np.ndarray:
+                     ) -> complex | np.complexfloating | np.ndarray:
     """
     Determines the normalised acoustic surface impedance of ground reflection (Eq. 3.20 in [1]_)
 
@@ -82,3 +83,73 @@ def ground_impedance(frequency: int | float | np.number | np.ndarray, sigma_e: i
         https://doi.org/10.4233/uuid:c56e213c-82db-423d-a5bd-503554653413
     """
     return 1 + .0511 * (frequency / sigma_e) ** (-.75) + 0.0768j * (frequency / sigma_e) ** (-.73)
+
+
+def ground_reflection_factor(frequency: int | float | np.number | np.ndarray, sigma_e: int | float | np.number,
+                             src_xyz: np.ndarray[int | float | np.number, ],
+                             rec_xyz: np.ndarray[int | float | np.number, ],
+                             ) -> complex | np.complexfloating | np.ndarray:
+    """
+    Calculation of the ground reflection correction (given the ground is at z=0 m) for a given source-receiver pair.
+    Implementation based on the description by Arntzen [1]_ of the model by Embleton, Piercy and Daigle [2]_.
+
+    Parameters
+    ----------
+    frequency: int | float | np.number | np.ndarray
+        Frequenc(y)(ies) at which to calculate the ground reflection coefficient(s) (Hz)
+    sigma_e: int | float | np.number
+        Effective flow resitivity of surface (Pa / m2 / s)
+    src_xyz: tuple[int | float | np.number, ]
+        Coordinate of the source location (x, y, z) (m)
+    rec_xyz: tuple[int | float | np.number, ]
+        Coordinate of the receiver location (x, y, z) (m)
+
+    Returns
+    -------
+    The ground reflection coefficient(s) at the given frequencies.
+
+    References
+    ----------
+    .. [1] M. Arntzen, ‘Aircraft noise calculation and synthesis in a non-standard atmosphere’, Doctoral thesis,
+        Delft University of Technology, Delft, Netherlands, 2014. [Online]. Available:
+        https://doi.org/10.4233/uuid:c56e213c-82db-423d-a5bd-503554653413
+    .. [2] T. F. W. Embleton, J. E. Piercy, and G. A. Daigle, ‘Effective flow resistivity of ground surfaces determined by
+        acoustical measurements’, The Journal of the Acoustical Society of America, vol. 74, no. 4, pp. 1239–1244,
+        Oct. 1983, doi: 10.1121/1.390029.
+
+    """
+    # Make sure the input coordinates have enough values.
+    if src_xyz.size != 3:
+        raise ValueError(f'Parameter src_xyz must have exactly 3 elements, but got {src_xyz.size} elements.')
+    if rec_xyz.size != 3:
+        raise ValueError(f'Parameter rec_xyz must have exactly 3 elements, but got {rec_xyz.size} elements.')
+    # Reshape the coordinates to a workable form.
+    src_xyz = src_xyz.reshape((1, 3))
+    rec_xyz = rec_xyz.reshape((1, 3))
+
+    # Calculate various distances between source and receiver points.
+    ground_distance = np.sqrt((rec_xyz - src_xyz)[:2].T @ (rec_xyz - src_xyz)[:2])
+    height_distance = rec_xyz[2] + src_xyz[2]
+    reflection_distance = np.sqrt(ground_distance ** 2 + height_distance ** 2)
+    direct_distance = np.sqrt(ground_distance ** 2 + (rec_xyz[2] - src_xyz[2]) ** 2)
+    # Calculate the grazing angle.
+    theta = np.arctan2(height_distance, ground_distance)
+
+    # Determine the wave reflection factor.
+    impedance = ground_impedance(frequency, sigma_e)
+    wave_reflection = (impedance * np.sin(theta) - 1) / (impedance * np.sin(theta) + 1)
+    # Determine the spherical correction factor.
+    num_distance = numerical_distance(frequency, impedance, reflection_distance, theta)
+    spherical_correction = spherical_wave_correction(num_distance)
+    # Combine into the reflection factor Q.
+    reflection_factor = wave_reflection + (1 - wave_reflection) * spherical_correction
+
+    # Get the wave numbers corresponding to the input frequencies.
+    wave_number = 2 * np.pi * frequency / c
+
+    # Calculate the two terms of Eq. 3.15 in [1].
+    term1 = np.exp(1j * wave_number * direct_distance) / (wave_number * direct_distance)
+    term2 = reflection_factor * np.exp(1j * wave_number * reflection_distance) / (wave_number * reflection_distance)
+
+    # Return the combined terms as the ground reflection correction (spectrum).
+    return term1 + term2
