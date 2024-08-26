@@ -15,7 +15,7 @@ import numpy as np
 
 
 def oxygen_resonance_frequency(humidity_abs: int | float | np.number, pressure: int | float | np.number,
-                               p_0: int | float | np.number = 101325.) -> float | np.number:
+                               p_0: int | float | np.number = 101325.) -> float | np.floating:
     """
     Equation for the sound resonance frequency of oxygen atoms (Eq. 4 in [1]_).
 
@@ -43,7 +43,7 @@ def oxygen_resonance_frequency(humidity_abs: int | float | np.number, pressure: 
 
 def nitrogen_resonance_frequency(humidity_abs: int | float | np.number, pressure: int | float | np.number,
                                  temperature: int | float | np.number, p_0: int | float | np.number = 101325.,
-                                 t_0: int | float | np.number = 293.15) -> float | np.number:
+                                 t_0: int | float | np.number = 293.15) -> float | np.floating:
     """
     Equation for the sound resonance frequency of nitrogen atoms (Eq. 5 in [1]_).
 
@@ -75,7 +75,7 @@ def nitrogen_resonance_frequency(humidity_abs: int | float | np.number, pressure
     return f1 * f2
 
 
-def water_vapour_saturation_pressure(temperature: int | float | np.number, ) -> float | np.number:
+def water_vapour_saturation_pressure(temperature: int | float | np.number, ) -> float | np.floating:
     """
     Equation for the water vapour saturation pressure (Eq. 2 in [1]_).
 
@@ -100,7 +100,7 @@ def water_vapour_saturation_pressure(temperature: int | float | np.number, ) -> 
 def atm_absorption_coefficient(frequency: int | float | np.number | np.ndarray, humidity: int | float | np.number,
                                pressure: int | float | np.number, temperature: int | float | np.number,
                                p_0: int | float | np.number = 101325., t_0: int | float | np.number = 293.15
-                               ) -> float | np.number | np.array:
+                               ) -> float | np.floating | np.array:
     """
     Equation to determine the atmospheric absorption coefficient alpha (Eq. 3 in [1]_).
 
