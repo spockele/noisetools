@@ -102,7 +102,7 @@ def atm_absorption_coefficient(frequency: int | float | np.number | np.ndarray, 
                                p_0: int | float | np.number = 101325., t_0: int | float | np.number = 293.15
                                ) -> float | np.number | np.array:
     """
-    Equation for the atmospheric absorption coefficient alpha (Eq. 3 in [1]_).
+    Equation to determine the atmospheric absorption coefficient alpha (Eq. 3 in [1]_).
 
     Parameters
     ----------
