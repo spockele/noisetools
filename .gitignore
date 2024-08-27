@@ -138,3 +138,6 @@ samples/
 # Excluding all sound files
 *.wav
 *.mp3
+
+# Temp exclusion of the docs folder, until I figure that one out a bit more
+docs/
