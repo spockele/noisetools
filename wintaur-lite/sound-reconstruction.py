@@ -104,12 +104,4 @@ def broadband_synthesis(amplitude: pd.DataFrame | np.ndarray, f: np.ndarray = No
 
 
 if __name__ == '__main__':
-    spectr = pd.read_csv('ntk_noise.csv', index_col=0, )
-    spectr.columns = np.float64(spectr.columns)
-
-    signal, fs = broadband_synthesis(spectr)
-
-    t = np.linspace(0, signal.size / fs, signal.size)
-
-    plt.plot(t, signal)
-    plt.show()
+    pass
