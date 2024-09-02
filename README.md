@@ -9,7 +9,7 @@ The following will be changed compared to normal WinTAur:
 
 ---
 
-## Copyright Notice
+### Copyright Notice
 
 Technische Universiteit Delft hereby disclaims all copyright interest in the program “WinTAur Lite”, a simplified wind turbine noise auralisation tool, based on WinTAur, written by the Author(s). 
 
