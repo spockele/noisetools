@@ -1,8 +1,5 @@
 """Module with the sound reconstruction methodologies of this auralisation code.
 """
-import numpy as np
-import pandas as pd
-import scipy.signal as spsig
 
 # Copyright 2024 Josephine Pockelé
 #
@@ -18,12 +15,17 @@ import scipy.signal as spsig
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import numpy as np
+import pandas as pd
+import scipy.signal as spsig
+import matplotlib.pyplot as plt
 
-def broadband_synthesis(amplitude: pd.DataFrame | np.ndarray,
-                        phase: pd.DataFrame | np.ndarray | str = 'random',
+
+def broadband_synthesis(amplitude: pd.DataFrame | np.ndarray, f: np.ndarray = None, t: np.ndarray = None,
+                        phase: str = 'random',
                         fs: int | float | np.number = 44.1e3,
                         window: str | tuple | float = 'hann',
-                        overlap: int | np.integer = 2) -> np.ndarray:
+                        overlap: int | np.integer = 2) -> tuple[np.ndarray, float]:
     """
     Synthesis function for the reconstruction of broadband noise signals from an amplitude spectrogram.
     Method based on Section 6.1 of [1]_.
@@ -31,15 +33,19 @@ def broadband_synthesis(amplitude: pd.DataFrame | np.ndarray,
     Parameters
     ----------
     amplitude: pd.DataFrame | np.ndarray
-        2D array representing the amplitude spectrogram of the signal.
-    phase: pd.DataFrame | np.ndarray | str, optional (default='random')
-        2D array representing the phase spectrogram of the signal.
-        Can also be a string to represent one of the built-in phase spectrograms:
+        2D array representing the amplitude spectrogram of the signal. This spectrogram should have a constant time and
+        frequency spacing. For pandas DataFrames, the column axis should be the time dimension, and the index axis
+        should be frequency dimension. For a numpy array, the first axis should be the frequency dimension, while the
+        second axis should be the time dimension.
+    f, t:  np.ndarray, optional
+        1D arrays with the frequency (Hz) and time (s) axes of the signal. Only required when 'amplitude' is a numpy
+        array or if the pandas DataFrame index and columns are not the frequency and time axes.
+    phase: str, optional (default='random')
+        String to represent one of the built-in phase spectrogram generators:
             - 'zeros': zero phase for all frequencies.
             - 'random': random phase for all frequencies (zero at f = fs / 2 and f = 0).
     fs: int | float | np.number
-        Desired output sampling frequency of the signal. Must be interpretable as an integer.
-        All values will be converted to build-in type int.
+        Desired output sampling frequency of the signal.
     window: str | tuple | float,
         Parameters passed to `get_window`.
         For windows with no parameters, it may be a string (e.g., ``'hann'``),
@@ -52,9 +58,58 @@ def broadband_synthesis(amplitude: pd.DataFrame | np.ndarray,
         Here nbase = int(fs * delta_t) + 1, which is the required number of frequency point to achieve the  desired
         sampling frequency, given the spectrogram timestep.
 
+    Returns
+    -------
+    A 1D array containing the reconstructed broadband sound signal, and a float with the sampling frequency
+
     References
     ----------
     .. [1] J. S. Pockelé, ‘Auralisation of Modelled Wind Turbine Noise for Psychoacoustic Listening Experiments’,
         Master Thesis, Delft University of Technology and Technical University of Denmark, Delft, Netherlands, 2023.
     """
-    pass
+    if isinstance(amplitude, np.ndarray) and (f is None or t is None):
+        raise SyntaxError("When 'amplitude' is given as a numpy array, the frequency and time axis must be defined.")
+    elif (f is not None and t is not None) and amplitude.shape != (f.size, t.size):
+        raise ValueError(f'Shape mismatch: the shape of the amplitude array does not match the time and frequency axes. '
+                         f'Got {amplitude.shape} != ({f.size}, {t.size})')
+
+    if not isinstance(amplitude, pd.DataFrame):
+        amplitude = pd.DataFrame(amplitude, index=f, columns=t)
+
+    if overlap < 1:
+        raise ValueError(f'overlap must be greater than or equal to 1.')
+
+    nbase: int = int(fs * (amplitude.columns[1] - amplitude.columns[0]))
+    nperseg: int = overlap * nbase
+    noverlap: int = nperseg - nbase
+
+    stft = spsig.ShortTimeFFT.from_window(window, float(fs), nperseg, noverlap)
+
+    amplitude_new = pd.DataFrame(index=stft.f, columns=amplitude.columns, )
+    for column in amplitude.columns:
+        amplitude_new[column] = np.interp(stft.f, amplitude.index, amplitude[column])
+
+    if phase == 'zeros':
+        phase = pd.DataFrame(np.zeros(amplitude_new.shape), index=amplitude_new.index, columns=amplitude_new.columns, )
+    elif phase == 'random':
+        phase = np.random.default_rng().uniform(-np.pi, np.pi, amplitude_new.size).reshape(amplitude_new.shape)
+        phase = pd.DataFrame(phase, index=amplitude_new.index, columns=amplitude_new.columns, )
+    else:
+        raise NotImplementedError(f"The desired phase generation method is not recognised. "
+                                  f"Got {phase}, but should be 'zeros' or 'random'.")
+
+    spectrogram: pd.DataFrame = amplitude_new * np.exp(1j * phase)
+
+    return stft.istft(spectrogram.values), fs
+
+
+if __name__ == '__main__':
+    spectr = pd.read_csv('ntk_noise.csv', index_col=0, )
+    spectr.columns = np.float64(spectr.columns)
+
+    signal, fs = broadband_synthesis(spectr)
+
+    t = np.linspace(0, signal.size / fs, signal.size)
+
+    plt.plot(t, signal)
+    plt.show()
