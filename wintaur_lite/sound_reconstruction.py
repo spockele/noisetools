@@ -33,29 +33,30 @@ def broadband_synthesis(amplitude: pd.DataFrame | np.ndarray, f: np.ndarray = No
     Parameters
     ----------
     amplitude: pd.DataFrame | np.ndarray
-        2D array representing the amplitude spectrogram of the signal. This spectrogram should have a constant time and
-        frequency spacing. For pandas DataFrames, the column axis should be the time dimension, and the index axis
-        should be frequency dimension. For a numpy array, the first axis should be the frequency dimension, while the
-        second axis should be the time dimension.
+        2D array representing the amplitude spectrogram of the signal. This spectrogram should have a constant timestep.
+        For pandas DataFrames, the column axis should be the time dimension, and the index axis should be frequency
+        dimension. For a numpy array, the first axis should be the frequency dimension, while the second axis should
+        be the time dimension.
     f, t:  np.ndarray, optional
         1D arrays with the frequency (Hz) and time (s) axes of the signal. Only required when 'amplitude' is a numpy
-        array or if the pandas DataFrame index and columns are not the frequency and time axes.
+        array or if the pandas DataFrame index and columns are not the frequency and time axes. Will always overwrite
+        pandas DataFrame index and/or columns if present.
     phase: str, optional (default='random')
         String to represent one of the built-in phase spectrogram generators:
             - 'zeros': zero phase for all frequencies.
-            - 'random': random phase for all frequencies (zero at f = fs / 2 and f = 0).
-    fs: int | float | np.number
-        Desired output sampling frequency of the signal.
-    window: str | tuple | float,
-        Parameters passed to `get_window`.
+            - 'random': uniformly distributed random phase for all frequencies (zero at f = fs / 2 and f = 0).
+    fs: int | float | np.number, optional (default=44.1e3)
+        Desired output sampling frequency of the signal in Hz.
+    window: str | tuple | float, optional (default='hann')
+        Parameters passed to `scipy.signal.get_window`.
         For windows with no parameters, it may be a string (e.g., ``'hann'``),
         for parametrized windows a tuple, (e.g., ``('gaussian', 2.)``) or a single float
         specifying the shape parameter of a kaiser window (i.e. ``4.``  and ``('kaiser', 4.)`` are equal.
-        See `get_window` for more details.
-    overlap: int | np.integer
+        See `scipy.signal.get_window` for more details.
+    overlap: int | np.integer, optional (default=2)
         Amount of overlap between the iSTFT grains. This value is used as a mulitplier of nperseg to determine how
         much the grains overlap. nperseg = overlap * nbase, and noverlap = (overlap - 1) * nbase.
-        Here nbase = int(fs * delta_t) + 1, which is the required number of frequency point to achieve the  desired
+        Here nbase = int(fs * delta_t) + 1, which is the required number of frequency point to achieve the desired
         sampling frequency, given the spectrogram timestep.
 
     Returns
@@ -64,7 +65,7 @@ def broadband_synthesis(amplitude: pd.DataFrame | np.ndarray, f: np.ndarray = No
 
     References
     ----------
-    .. [1] J. S. Pockelé, ‘Auralisation of Modelled Wind Turbine Noise for Psychoacoustic Listening Experiments’,
+    .. [1] J. S. Pockelé, `Auralisation of Modelled Wind Turbine Noise for Psychoacoustic Listening Experiments’,
         Master Thesis, Delft University of Technology and Technical University of Denmark, Delft, Netherlands, 2023.
     """
     if isinstance(amplitude, np.ndarray) and (f is None or t is None):
@@ -75,11 +76,16 @@ def broadband_synthesis(amplitude: pd.DataFrame | np.ndarray, f: np.ndarray = No
 
     if not isinstance(amplitude, pd.DataFrame):
         amplitude = pd.DataFrame(amplitude, index=f, columns=t)
+    elif not (f is None or t is None):
+        if f is not None:
+            amplitude.index = f
+        if t is not None:
+            amplitude.columns = t
 
     if overlap < 1:
         raise ValueError(f'overlap must be greater than or equal to 1.')
 
-    nbase: int = int(fs * (amplitude.columns[1] - amplitude.columns[0]))
+    nbase: int = int(fs * (amplitude.columns[1] - amplitude.columns[0])) + 1
     nperseg: int = overlap * nbase
     noverlap: int = nperseg - nbase
 
