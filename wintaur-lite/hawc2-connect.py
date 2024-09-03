@@ -1,5 +1,6 @@
 """Module with all function to connect to HAWC2.
 """
+from wetb import hawc2
 import pandas as pd
 import numpy as np
 import os
@@ -17,6 +18,9 @@ import os
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+
+
+HAWC2_PATH = os.path.join(os.getenv('APPDATA'), 'HAWC2 32-bit', 'HAWC2MB.exe')
 
 
 def read_hawc2_noise_psd(model_path: str | os.PathLike, output_filename: str, obs: int,
@@ -112,3 +116,30 @@ def read_hawc2_noise_psd(model_path: str | os.PathLike, output_filename: str, ob
     df.columns = pd.MultiIndex.from_product([blades, noise_models], names=['Blade', 'Noise Model'])
 
     return df, df_header
+
+
+def run_hawc2_simulation(model_path: str | os.PathLike, htc_filename: str | os.PathLike,
+                         simulation_params: list[dict], wind_params: list[dict], output_params: list[dict],
+                         aero_noise_params: list[dict], xyz_observers: list[list[int | float | np.number]]):
+
+    model_path = os.path.abspath(model_path)
+    htc_path = os.path.join(model_path, htc_filename)
+
+    htc = hawc2.HTCFile(filename=htc_path, modelpath=model_path)
+
+    [htc.simulation.add_line(line['name'], line['values'], comments=line['comments'])
+     for line in simulation_params]
+    [htc.wind.add_line(line['name'], line['values'], comments=line['comments'])
+     for line in wind_params]
+
+    if 'aero_noise' not in htc.aero.keys():
+        htc.aero.add_section('aero_noise')
+    [htc.aero.aero_noise.add_line(line['name'], line['values'], comments=line['comments'])
+     for line in aero_noise_params]
+    [htc.aero.aero_noise.add_line('xyz_observer', observer, comments='')
+     for observer in xyz_observers]
+
+    if 'output' not in htc.keys():
+        htc.add_section('output')
+    [htc.output.add_sensor(line['type'], line['name'], line['args'], comment=line['comments'])
+     for line in output_params]
