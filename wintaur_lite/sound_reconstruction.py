@@ -21,6 +21,9 @@ import scipy.signal as spsig
 import matplotlib.pyplot as plt
 
 
+__all__ = ['broadband_synthesis', ]
+
+
 def broadband_synthesis(amplitude: pd.DataFrame | np.ndarray, f: np.ndarray = None, t: np.ndarray = None,
                         phase: str = 'random',
                         fs: int | float | np.number = 44.1e3,
@@ -71,7 +74,7 @@ def broadband_synthesis(amplitude: pd.DataFrame | np.ndarray, f: np.ndarray = No
     if isinstance(amplitude, np.ndarray) and (f is None or t is None):
         raise SyntaxError("When 'amplitude' is given as a numpy array, the frequency and time axis must be defined.")
     elif (f is not None and t is not None) and amplitude.shape != (f.size, t.size):
-        raise ValueError(f'Shape mismatch: the shape of the amplitude array does not match the time and frequency axes. '
+        raise ValueError(f'Shape mismatch: the shape of the amplitude array does not match the time and frequency axes.'
                          f'Got {amplitude.shape} != ({f.size}, {t.size})')
 
     if not isinstance(amplitude, pd.DataFrame):
@@ -89,16 +92,18 @@ def broadband_synthesis(amplitude: pd.DataFrame | np.ndarray, f: np.ndarray = No
     nperseg: int = overlap * nbase
     noverlap: int = nperseg - nbase
 
-    stft = spsig.ShortTimeFFT.from_window(window, float(fs), nperseg, noverlap)
+    stft = spsig.ShortTimeFFT.from_window(window, float(fs), nperseg, noverlap,
+                                          fft_mode='onesided', scale_to='magnitude')
+    corr = np.sqrt(np.sum(stft.win))
 
     amplitude_new = pd.DataFrame(index=stft.f, columns=amplitude.columns, )
     for column in amplitude.columns:
-        amplitude_new[column] = np.interp(stft.f, amplitude.index, amplitude[column])
+        amplitude_new[column] = np.interp(stft.f, amplitude.index, amplitude[column]) * corr
 
     if phase == 'zeros':
         phase = pd.DataFrame(np.zeros(amplitude_new.shape), index=amplitude_new.index, columns=amplitude_new.columns, )
     elif phase == 'random':
-        phase = np.random.default_rng().uniform(-np.pi, np.pi, amplitude_new.size).reshape(amplitude_new.shape)
+        phase = np.random.default_rng().uniform(0, 2 * np.pi, amplitude_new.size).reshape(amplitude_new.shape)
         phase = pd.DataFrame(phase, index=amplitude_new.index, columns=amplitude_new.columns, )
     else:
         raise NotImplementedError(f"The desired phase generation method is not recognised. "
