@@ -52,7 +52,8 @@ def spherical_wave_correction(num_distance: int | float | complex | np.number | 
 
 def numerical_distance(frequency:  int | float | np.number | np.ndarray,
                        impedance: int | float | complex | np.number | np.ndarray,
-                       r2: int | float | np.number, theta: int | float | np.number,
+                       r2: int | float | np.number,
+                       theta: int | float | np.number,
                        ) -> complex | np.complexfloating | np.ndarray:
     """
     Determines the numerical distance for the spherical wave correction of ground reflection (Eq. 3.19 in [1]_).
@@ -79,7 +80,8 @@ def numerical_distance(frequency:  int | float | np.number | np.ndarray,
                    (1 + (np.sin(theta) / impedance)))
 
 
-def ground_impedance(frequency: int | float | np.number | np.ndarray, sigma_e: int | float | np.number,
+def ground_impedance(frequency: int | float | np.number | np.ndarray,
+                     sigma_e: int | float | np.number,
                      ) -> complex | np.complexfloating | np.ndarray:
     """
     Determines the normalised acoustic surface impedance of ground reflection (Eq. 3.20 in [1]_)
@@ -100,10 +102,13 @@ def ground_impedance(frequency: int | float | np.number | np.ndarray, sigma_e: i
     return 1 + .0511 * (frequency / sigma_e) ** (-.75) + 0.0768j * (frequency / sigma_e) ** (-.73)
 
 
-def ground_reflection_factor(frequency: int | float | np.number | np.ndarray, sigma_e: int | float | np.number,
+def ground_reflection_factor(frequency: int | float | np.number | np.ndarray,
+                             sigma_e: int | float | np.number,
                              src_xyz: np.ndarray[int | float | np.number, ],
                              rec_xyz: np.ndarray[int | float | np.number, ],
-                             ) -> complex | np.complexfloating | np.ndarray:
+                             ) -> tuple[complex | np.complexfloating | np.ndarray,
+                                        complex | np.complexfloating | np.ndarray,
+                                        float | np.floating, float | np.floating]:
     """
     Calculation of the ground reflection correction (given the ground is at z=0 m) for a given source-receiver pair.
     Implementation based on the description by Arntzen [1]_ of the model by Embleton, Piercy and Daigle [2]_.
@@ -114,9 +119,9 @@ def ground_reflection_factor(frequency: int | float | np.number | np.ndarray, si
         Frequenc(y)(ies) at which to calculate the ground reflection coefficient(s) (Hz)
     sigma_e: int | float | np.number
         Effective flow resitivity of surface (Pa / m2 / s)
-    src_xyz: tuple[int | float | np.number, ]
+    src_xyz: np.ndarray[int | float | np.number, ]
         Coordinate of the source location (x, y, z) (m)
-    rec_xyz: tuple[int | float | np.number, ]
+    rec_xyz: np.ndarray[int | float | np.number, ]
         Coordinate of the receiver location (x, y, z) (m)
 
     Returns
@@ -138,15 +143,20 @@ def ground_reflection_factor(frequency: int | float | np.number | np.ndarray, si
         raise ValueError(f'Parameter src_xyz must have exactly 3 elements, but got {src_xyz.size} elements.')
     if rec_xyz.size != 3:
         raise ValueError(f'Parameter rec_xyz must have exactly 3 elements, but got {rec_xyz.size} elements.')
+
+    if np.sign(src_xyz[2]) != np.sign(rec_xyz[2]):
+        raise ValueError(f'Source and receiver z-coordinate should have the same sign, since the ground reflection '
+                         f'function assumes the ground is at z=0 m.')
     # Reshape the coordinates to a workable form.
-    src_xyz = src_xyz.reshape((1, 3))
-    rec_xyz = rec_xyz.reshape((1, 3))
+    src_xyz = src_xyz.reshape((3, 1))
+    rec_xyz = rec_xyz.reshape((3, 1))
 
     # Calculate various distances between source and receiver points.
     ground_distance = np.sqrt((rec_xyz - src_xyz)[:2].T @ (rec_xyz - src_xyz)[:2])
-    height_distance = rec_xyz[2] + src_xyz[2]
+    height_distance = abs(rec_xyz[2] + src_xyz[2])
     reflection_distance = np.sqrt(ground_distance ** 2 + height_distance ** 2)
     direct_distance = np.sqrt(ground_distance ** 2 + (rec_xyz[2] - src_xyz[2]) ** 2)
+
     # Calculate the grazing angle.
     theta = np.arctan2(height_distance, ground_distance)
 
@@ -163,8 +173,9 @@ def ground_reflection_factor(frequency: int | float | np.number | np.ndarray, si
     wave_number = 2 * np.pi * frequency / c
 
     # Calculate the two terms of Eq. 3.15 in [1].
-    term1 = np.exp(1j * wave_number * direct_distance) / (wave_number * direct_distance)
-    term2 = reflection_factor * np.exp(1j * wave_number * reflection_distance) / (wave_number * reflection_distance)
+    # Ignoring the 1/r factors, since that effectively represents the spherical spreading.
+    direct_term = np.exp(1j * wave_number * direct_distance)
+    reflect_term = reflection_factor * np.exp(1j * wave_number * reflection_distance)
 
-    # Return the combined terms as the ground reflection correction (spectrum).
-    return term1 + term2
+    # Return the terms and distances. This way the atmospheric absorption can be added
+    return direct_term, reflect_term, direct_distance, reflection_distance
