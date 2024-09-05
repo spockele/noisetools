@@ -31,7 +31,7 @@ def broadband_synthesis(amplitude: pd.DataFrame | np.ndarray, f: np.ndarray = No
                         overlap: int | np.integer = 2) -> tuple[np.ndarray, float]:
     """
     Synthesis function for the reconstruction of broadband noise signals from an amplitude spectrogram.
-    Method based on Section 6.1 of [1]_.
+    Method based on Section 6.1 of [1]_ and Section 4.1 of [2]_.
 
     Parameters
     ----------
@@ -41,9 +41,9 @@ def broadband_synthesis(amplitude: pd.DataFrame | np.ndarray, f: np.ndarray = No
         dimension. For a numpy array, the first axis should be the frequency dimension, while the second axis should
         be the time dimension.
     f, t:  np.ndarray, optional
-        1D arrays with the frequency (Hz) and time (s) axes of the signal. Only required when 'amplitude' is a numpy
-        array or if the pandas DataFrame index and columns are not the frequency and time axes. Will always overwrite
-        pandas DataFrame index and/or columns if present.
+        1D arrays with the frequency (Hz) and time (s) axes of the signal, respectively. Only required when 'amplitude'
+        is a numpy array, or if the pandas DataFrame index and columns are not the frequency and time axes. Will always
+        overwrite pandas DataFrame index and/or columns, if either is given.
     phase: str, optional (default='random')
         String to represent one of the built-in phase spectrogram generators:
             - 'zeros': zero phase for all frequencies.
@@ -68,9 +68,14 @@ def broadband_synthesis(amplitude: pd.DataFrame | np.ndarray, f: np.ndarray = No
 
     References
     ----------
-    .. [1] J. S. Pockelé, `Auralisation of Modelled Wind Turbine Noise for Psychoacoustic Listening Experiments’,
+    .. [1] J. S. Pockelé, `Auralisation of Modelled Wind Turbine Noise for Psychoacoustic Listening Experiments',
         Master Thesis, Delft University of Technology and Technical University of Denmark, Delft, Netherlands, 2023.
+    .. [2] M. P. Allen, `Analysis and Synthesis of Aicraft Engine Fan Noise for Use in Psychoacoustic Studies',
+        Master Thesis, Virginia Tech, Blacksburg, VA, USA, 2012.
+
     """
+    if amplitude.ndim != 2:
+        raise ValueError(f'Amplitude spectrogram array does not have 2 dimensions, as required for the iSTFT function.')
     if isinstance(amplitude, np.ndarray) and (f is None or t is None):
         raise SyntaxError("When 'amplitude' is given as a numpy array, the frequency and time axis must be defined.")
     elif (f is not None and t is not None) and amplitude.shape != (f.size, t.size):
@@ -79,7 +84,7 @@ def broadband_synthesis(amplitude: pd.DataFrame | np.ndarray, f: np.ndarray = No
 
     if not isinstance(amplitude, pd.DataFrame):
         amplitude = pd.DataFrame(amplitude, index=f, columns=t)
-    elif not (f is None or t is None):
+    else:
         if f is not None:
             amplitude.index = f
         if t is not None:
@@ -111,7 +116,7 @@ def broadband_synthesis(amplitude: pd.DataFrame | np.ndarray, f: np.ndarray = No
 
     spectrogram: pd.DataFrame = amplitude_new * np.exp(1j * phase)
 
-    return stft.istft(spectrogram.values), fs
+    return stft.istft(spectrogram.values), float(fs)
 
 
 if __name__ == '__main__':
