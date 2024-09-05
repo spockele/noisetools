@@ -26,8 +26,10 @@ References
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-
 import numpy as np
+
+
+__all__ = ['atm_absorption', ]
 
 
 def oxygen_resonance_frequency(humidity_abs: int | float | np.number, pressure: int | float | np.number,
@@ -113,32 +115,26 @@ def water_vapour_saturation_pressure(temperature: int | float | np.number, ) -> 
     return 101325 * 10 ** (-6.8346 * (273.16 / temperature) ** 1.261 + 4.6151)
 
 
-def atm_absorption_coefficient(frequency: int | float | np.number | np.ndarray, humidity: int | float | np.number,
-                               pressure: int | float | np.number, temperature: int | float | np.number,
-                               p_0: int | float | np.number = 101325., t_0: int | float | np.number = 293.15
-                               ) -> float | np.floating | np.array:
+def atm_alpha(frequency: int | float | np.number | np.ndarray, humidity: int | float | np.number,
+              pressure: int | float | np.number, temperature: int | float | np.number,
+              ) -> float | np.floating | np.ndarray:
     """
     Equation to determine the atmospheric absorption coefficient alpha (Eq. 3 in [1]_).
 
     Parameters
     ----------
     frequency: int | float | numpy.number | numpy.ndarray
-        array of frequencies (Hz)
+        Frequency or array of frequencies to calculate absorption coefficient at (Hz)
     humidity: int | float | numpy.number
         Relative humidity (%)
     pressure: int | float | numpy.number
         Air pressure (Pa)
     temperature: int | float | numpy.number
         Air temperature (K)
-    p_0: int | float | numpy.number
-        Optional overwrite of the reference pressure defining 1 atmosphere (Pa)
-    t_0: int | float | numpy.number
-        Optional overwrite of the reference temperature (K)
 
     Returns
     -------
-    The atmospheric absorption coefficient(s) at the given input conditions,
-    in the same form as the input frequenc(y)(ies).
+    The atmospheric absorption coefficient(s) at the given input conditions, in the same form as the input frequencies.
 
     References
     ----------
@@ -146,6 +142,9 @@ def atm_absorption_coefficient(frequency: int | float | np.number | np.ndarray, 
         Atmospheric absorption of sound: Further developments. The Journal of the Acoustical Society of America, 97(1),
         680–683. doi: 10.1121/1.412989
     """
+    # Reference pressure and temperature to calculate the atmospheric absorption
+    p_0 = 101325.
+    t_0 = 293.15
     # Determine saturation pressure
     p_sat = water_vapour_saturation_pressure(temperature)
     # Determine absolute humidity from relative
@@ -160,3 +159,32 @@ def atm_absorption_coefficient(frequency: int | float | np.number | np.ndarray, 
     # Return the absorption coefficient
     return (term_1 + (term_2 + term_3) * (t_0 / temperature) ** 2.5) * frequency ** 2
 
+
+def atm_absorption(frequency: int | float | np.number | np.ndarray,
+                   atmosphere: dict[str: int | float | np.number],
+                   distance: int | float | np.number,
+                   ) -> float | np.floating | np.ndarray:
+    """
+    Calculate the atmospheric absorption factor e^(-alpha * s / 2) for the given frequencies, atmospheric conditions
+    and propagation distance.
+
+    Parameters
+    ----------
+    frequency: int | float | numpy.number | numpy.ndarray
+        Frequency or array of frequencies to calculate atmospheric absorption at (Hz)
+    atmosphere: dict[str: int | float | np.number]
+        Atmospheric conditions for the absorption coefficient. Should have the following entries:
+         - humidity: int | float | numpy.number: Relative humidity (%)
+         - pressure: int | float | numpy.number: Air pressure (Pa)
+         - temperature: int | float | numpy.number: Air temperature (K)
+    distance: int | float | np.number
+        Distance over which to calculate the atmospheric absorption factor.
+
+    Returns
+    -------
+    The atmospheric absorption factor(s) at the given input conditions, in the same form as the input frequencies.
+
+    """
+    alpha = atm_alpha(frequency, atmosphere['humidity'], atmosphere['pressure'], atmosphere['temperature'])
+
+    return np.exp(-alpha * distance / 2.)
