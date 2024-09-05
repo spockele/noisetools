@@ -140,5 +140,5 @@ dmypy.json
 docs/
 
 # Excluding HAWC2 model folders
-./nrel-5mw-rwt/
-./ntk500-41/
+nrel-5mw-rwt/
+ntk500-41/
