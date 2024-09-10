@@ -23,7 +23,9 @@ import scipy.signal as spsig
 __all__ = ['broadband_synthesis', ]
 
 
-def broadband_synthesis(amplitude: pd.DataFrame | np.ndarray, f: np.ndarray = None, t: np.ndarray = None,
+def broadband_synthesis(amplitude: pd.DataFrame | np.ndarray,
+                        f: np.ndarray = None,
+                        t: np.ndarray = None,
                         phase: str = 'random',
                         fs: int | float | np.number = 44.1e3,
                         window: str | tuple | float = 'hann',
