@@ -18,7 +18,6 @@
 import numpy as np
 import pandas as pd
 import scipy.signal as spsig
-import matplotlib.pyplot as plt
 
 
 __all__ = ['broadband_synthesis', ]
@@ -28,7 +27,7 @@ def broadband_synthesis(amplitude: pd.DataFrame | np.ndarray, f: np.ndarray = No
                         phase: str = 'random',
                         fs: int | float | np.number = 44.1e3,
                         window: str | tuple | float = 'hann',
-                        overlap: int | np.integer = 2) -> tuple[np.ndarray, float]:
+                        overlap: int | np.integer = 2) -> np.ndarray:
     """
     Synthesis function for the reconstruction of broadband noise signals from an amplitude spectrogram.
     Method based on Section 6.1 of [1]_ and Section 4.1 of [2]_.
@@ -52,19 +51,20 @@ def broadband_synthesis(amplitude: pd.DataFrame | np.ndarray, f: np.ndarray = No
         Desired output sampling frequency of the signal in Hz.
     window: str | tuple | float, optional (default='hann')
         Parameters passed to `scipy.signal.get_window`.
-        For windows with no parameters, it may be a string (e.g., ``'hann'``),
-        for parametrized windows a tuple, (e.g., ``('gaussian', 2.)``) or a single float
-        specifying the shape parameter of a kaiser window (i.e. ``4.``  and ``('kaiser', 4.)`` are equal.
+            - For windows with no parameters, it may be a string (e.g., ``'hann'``),
+            - For parametrized windows a tuple, (e.g., ``('gaussian', 2.)``),
+            - Or a single float specifying the shape parameter of a kaiser window
+                (i.e. ``4.``  and ``('kaiser', 4.)`` are equal.
         See `scipy.signal.get_window` for more details.
     overlap: int | np.integer, optional (default=2)
         Amount of overlap between the iSTFT grains. This value is used as a mulitplier of nperseg to determine how
-        much the grains overlap. nperseg = overlap * nbase, and noverlap = (overlap - 1) * nbase.
-        Here nbase = int(fs * delta_t) + 1, which is the required number of frequency point to achieve the desired
-        sampling frequency, given the spectrogram timestep.
+        much the grains will overlap. nperseg = overlap * nhop, and noverlap = (overlap - 1) * nhop.
+        nhop = int(fs * delta_t) + 1, which is the required frequency hop size to achieve the desired sampling
+        frequency, given the spectrogram timestep.
 
     Returns
     -------
-    A 1D array containing the reconstructed broadband sound signal, and a float with the sampling frequency
+    A 1D array containing the reconstructed broadband sound signal.
 
     References
     ----------
@@ -74,48 +74,67 @@ def broadband_synthesis(amplitude: pd.DataFrame | np.ndarray, f: np.ndarray = No
         Master Thesis, Virginia Tech, Blacksburg, VA, USA, 2012.
 
     """
+    # Make sure the amplitude input is a 2D array.
     if amplitude.ndim != 2:
         raise ValueError(f'Amplitude spectrogram array does not have 2 dimensions, as required for the iSTFT function.')
+    # Check that a time and frequency array are given when required.
     if isinstance(amplitude, np.ndarray) and (f is None or t is None):
         raise SyntaxError("When 'amplitude' is given as a numpy array, the frequency and time axis must be defined.")
-    elif (f is not None and t is not None) and amplitude.shape != (f.size, t.size):
-        raise ValueError(f'Shape mismatch: the shape of the amplitude array does not match the time and frequency axes.'
-                         f'Got {amplitude.shape} != ({f.size}, {t.size})')
+    # Check that they match the shape of the amplitude array.
+    if f is not None and amplitude.shape[0] != f.size:
+        raise ValueError(f'Shape mismatch: the shape of the amplitude array does not match the given frequency axis.'
+                         f'Got {amplitude.shape[0]} != {f.size}')
+    if t is not None and amplitude.shape[1] != t.size:
+        raise ValueError(f'Shape mismatch: the shape of the amplitude array does not match the given time axis.'
+                         f'Got {amplitude.shape[1]} != {t.size}')
 
+    # Transform the amplitude array to a pandas DataFrame.
     if not isinstance(amplitude, pd.DataFrame):
         amplitude = pd.DataFrame(amplitude, index=f, columns=t)
     else:
+        # Replace the index with the given frequency array.
         if f is not None:
             amplitude.index = f
+        # Replace the index with the given time array.
         if t is not None:
             amplitude.columns = t
 
+    # Overlap value should always be more than 1.
     if overlap < 1:
         raise ValueError(f'overlap must be greater than or equal to 1.')
 
-    nbase: int = int(fs * (amplitude.columns[1] - amplitude.columns[0])) + 1
-    nperseg: int = overlap * nbase
-    noverlap: int = nperseg - nbase
+    # Calculate the required number of points in the frequency axis for proper reconstruction
+    # to the desired sampling frequency.
+    nhop: int = int(fs * (amplitude.columns[1] - amplitude.columns[0])) + 1
+    nperseg: int = overlap * nhop
+    noverlap: int = nperseg - nhop
 
-    stft = spsig.ShortTimeFFT.from_window(window, float(fs), nperseg, noverlap,
-                                          fft_mode='onesided', scale_to='psd')
+    # Set up the ShortTimeFFT instance for the istft.
+    stft = spsig.ShortTimeFFT.from_window(window, float(fs), nperseg, noverlap, fft_mode='onesided', scale_to='psd')
 
-    amplitude_new = pd.DataFrame(index=stft.f, columns=amplitude.columns, )
+    # Initialise the interpolated amplitude DataFrame.
+    amplitude_int = pd.DataFrame(index=stft.f, columns=amplitude.columns, )
+    # Interpolate the amplitude spectrogram in the frequency axis.
     for column in amplitude.columns:
-        amplitude_new[column] = np.interp(stft.f, amplitude.index, amplitude[column])
+        amplitude_int[column] = np.interp(stft.f, amplitude.index, amplitude[column])
 
+    # Add the desired phase to the spectrogram.
     if phase == 'zeros':
-        phase = pd.DataFrame(np.zeros(amplitude_new.shape), index=amplitude_new.index, columns=amplitude_new.columns, )
+        phase = pd.DataFrame(np.zeros(amplitude_int.shape), index=amplitude_int.index, columns=amplitude_int.columns, )
     elif phase == 'random':
-        phase = np.random.default_rng(123456).uniform(0, 1, amplitude_new.size).reshape(amplitude_new.shape)
-        phase = 2 * np.pi * pd.DataFrame(phase, index=amplitude_new.index, columns=amplitude_new.columns, ) - np.pi
+        # Start with a uniformly random selection in range [0, 1[.
+        phase = np.random.default_rng(123456).uniform(0, 1, amplitude_int.size).reshape(amplitude_int.shape)
+        # Convert to range [-pi, pi[ to cover all possible phase values.
+        phase = 2 * np.pi * pd.DataFrame(phase, index=amplitude_int.index, columns=amplitude_int.columns, ) - np.pi
     else:
         raise NotImplementedError(f"The desired phase generation method is not recognised. "
                                   f"Got {phase}, but should be 'zeros' or 'random'.")
 
-    spectrogram: pd.DataFrame = amplitude_new * np.exp(1j * phase)
+    # Combine the phase and amplitude to form the final spectrogram for reconstruction
+    spectrogram: pd.DataFrame = amplitude_int * np.exp(1j * phase)
 
-    return stft.istft(spectrogram.values), float(fs)
+    # Execute the iSTFT and return.
+    return stft.istft(spectrogram.values)
 
 
 if __name__ == '__main__':
