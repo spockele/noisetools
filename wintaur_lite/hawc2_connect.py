@@ -24,7 +24,7 @@ HAWC2_PATH = os.path.join(os.getenv('APPDATA'), 'HAWC2 32-bit', 'HAWC2MB.exe')
 
 
 def read_hawc2_noise_psd(model_path: str | os.PathLike, output_filename: str, obs: int,
-                         ) -> tuple[pd.DataFrame, pd.DataFrame]:
+                         start_at: str = 'zero') -> tuple[pd.DataFrame, pd.DataFrame]:
     """
     Read the HAWC2 aero_noise module PSD output file for a specific simulation.
 
@@ -36,6 +36,10 @@ def read_hawc2_noise_psd(model_path: str | os.PathLike, output_filename: str, ob
         The output_filename set in the aero.aero_noise section of the HAWC2 input file.
     obs: int
         Observer number to load the output from.
+    start_at: str, optional (default='zero')
+        Indicate what the start time of the time signal should be:
+            - 'zero': start the time at t=0 s
+            - 'hawc2': start the time at the first HAWC2 noise timestep
 
     Returns
     -------
@@ -83,6 +87,10 @@ def read_hawc2_noise_psd(model_path: str | os.PathLike, output_filename: str, ob
                          ] + [f'azim {i} (deg)' for i in range(n_blades)] + ['r (m)']
     # Change the index to the time column.
     df_header: pd.DataFrame = df_header.set_index('t (s)')
+    if start_at.lower() == 'zero':
+        df_header.index = df_header.index - df_header.index[0]
+    elif not start_at.lower() == 'hawc2':
+        raise ValueError(f"Invalid entry for 'start_at'. Got {start_at}, but expected 'zero' or 'hawc2'.")
     # Extract the timestamps to use in the multi-index of the noise DataFrame.
     dft = np.repeat(df_header.index, nfreq)
 
