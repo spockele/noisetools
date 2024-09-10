@@ -98,18 +98,17 @@ def broadband_synthesis(amplitude: pd.DataFrame | np.ndarray, f: np.ndarray = No
     noverlap: int = nperseg - nbase
 
     stft = spsig.ShortTimeFFT.from_window(window, float(fs), nperseg, noverlap,
-                                          fft_mode='onesided', scale_to='magnitude')
-    corr = np.sqrt(np.sum(stft.win))
+                                          fft_mode='onesided', scale_to='psd')
 
     amplitude_new = pd.DataFrame(index=stft.f, columns=amplitude.columns, )
     for column in amplitude.columns:
-        amplitude_new[column] = np.interp(stft.f, amplitude.index, amplitude[column]) * corr
+        amplitude_new[column] = np.interp(stft.f, amplitude.index, amplitude[column])
 
     if phase == 'zeros':
         phase = pd.DataFrame(np.zeros(amplitude_new.shape), index=amplitude_new.index, columns=amplitude_new.columns, )
     elif phase == 'random':
-        phase = np.random.default_rng().uniform(0, 2 * np.pi, amplitude_new.size).reshape(amplitude_new.shape)
-        phase = pd.DataFrame(phase, index=amplitude_new.index, columns=amplitude_new.columns, )
+        phase = np.random.default_rng(123456).uniform(0, 1, amplitude_new.size).reshape(amplitude_new.shape)
+        phase = 2 * np.pi * pd.DataFrame(phase, index=amplitude_new.index, columns=amplitude_new.columns, ) - np.pi
     else:
         raise NotImplementedError(f"The desired phase generation method is not recognised. "
                                   f"Got {phase}, but should be 'zeros' or 'random'.")
