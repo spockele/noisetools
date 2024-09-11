@@ -29,7 +29,7 @@ References
 import numpy as np
 
 
-__all__ = ['atm_absorption', ]
+__all__ = ['atm_absorption', 'atm_alpha', ]
 
 
 def oxygen_resonance_frequency(humidity_abs: int | float | np.number, pressure: int | float | np.number,
