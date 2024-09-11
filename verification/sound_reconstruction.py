@@ -27,7 +27,10 @@ import os
 plt.rcParams['font.family'] = 'Times New Roman'
 
 
-if __name__ == '__main__':
+def verify_broadband_synthesis():
+    """
+    Verification plots of the broadband synthesis function.
+    """
     # Set up the sampling frequency and the analysis stft.
     fs = 44.1e3
     stft = spsig.ShortTimeFFT.from_window('hann', fs, fft_mode='onesided', scale_to='psd',
@@ -109,3 +112,7 @@ if __name__ == '__main__':
                 plt.subplots_adjust(.09, .09, .97, .97, )
 
                 plt.show()
+
+
+if __name__ == '__main__':
+    verify_broadband_synthesis()
