@@ -110,8 +110,8 @@ def ground_reflection(frequency: int | float | np.number | np.ndarray,
                       src_xyz: np.ndarray[int | float | np.number, ],
                       rec_xyz: np.ndarray[int | float | np.number, ],
                       ) -> tuple[complex | np.complexfloating | np.ndarray,
-                                        complex | np.complexfloating | np.ndarray,
-                                        float | np.floating, float | np.floating]:
+                                 complex | np.complexfloating | np.ndarray,
+                                 float | np.floating, float | np.floating]:
     """
     Calculation of the ground reflection correction (given the ground is at z=0 m) for a given source-receiver pair.
     Implementation based on the description by Arntzen [1]_ of the model by Embleton, Piercy and Daigle [2]_.
