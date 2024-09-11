@@ -31,6 +31,9 @@ import scipy.special as sps
 from .constants import c
 
 
+__all__ = ['ground_reflection', ]
+
+
 def spherical_wave_correction(num_distance: int | float | complex | np.number | np.ndarray,
                               ) -> complex | np.complexfloating | np.ndarray:
     """
@@ -102,11 +105,11 @@ def ground_impedance(frequency: int | float | np.number | np.ndarray,
     return 1 + .0511 * (frequency / sigma_e) ** (-.75) + 0.0768j * (frequency / sigma_e) ** (-.73)
 
 
-def ground_reflection_factor(frequency: int | float | np.number | np.ndarray,
-                             sigma_e: int | float | np.number,
-                             src_xyz: np.ndarray[int | float | np.number, ],
-                             rec_xyz: np.ndarray[int | float | np.number, ],
-                             ) -> tuple[complex | np.complexfloating | np.ndarray,
+def ground_reflection(frequency: int | float | np.number | np.ndarray,
+                      sigma_e: int | float | np.number,
+                      src_xyz: np.ndarray[int | float | np.number, ],
+                      rec_xyz: np.ndarray[int | float | np.number, ],
+                      ) -> tuple[complex | np.complexfloating | np.ndarray,
                                         complex | np.complexfloating | np.ndarray,
                                         float | np.floating, float | np.floating]:
     """
