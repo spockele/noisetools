@@ -27,8 +27,10 @@ __all__ = ['read_hawc2_noise_psd', 'simulate_hawc2_noise', ]
 HAWC2_PATH = os.path.join(os.getenv('APPDATA'), 'HAWC2 32-bit', 'HAWC2MB.exe')
 
 
-def read_hawc2_noise_psd(model_path: str | os.PathLike, output_filename: str, obs: int,
-                         start_at: str = 'zero') -> tuple[pd.DataFrame, pd.DataFrame]:
+def read_hawc2_noise_psd(model_path: str | os.PathLike,
+                         output_filename: str, obs: int,
+                         start_at: str = 'zero'
+                         ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """
     Read the HAWC2 aero_noise module PSD output file for a specific simulation.
 
@@ -129,6 +131,44 @@ def read_hawc2_noise_psd(model_path: str | os.PathLike, output_filename: str, ob
     df.columns = pd.MultiIndex.from_product([blades, noise_models], names=['Blade', 'Noise Model'])
 
     return df, df_header
+
+
+def extract_hawc2_noise(h2_noise: pd.DataFrame,
+                        blade: str = 'All',
+                        model: str = 'All'
+                        ) -> pd.DataFrame:
+    """
+    Extract the noise data from a specific blade and noise model from a HAWC2 output file.
+
+    Parameters
+    ----------
+    h2_noise: pandas.DataFrame
+        Pandas DataFrame, as obtained with read_hawc2_noise_psd.
+    blade: str, optional (default='All')
+        String indicator of the blade for which to extract the noise data.
+            - 'All': noise output for the whole turbine.
+            - 'Blade <x>': noise output for blade number <x>. For noise generated in mode 3: <x> in [1, 2, 3],
+                noise generated in noise mode 4: <x> in [1, ... , n_azim].
+    model: str, optional (default='All')
+        String indicator of the noise model for which to extract the noise data.
+            - 'All': the combined result with all models.
+            - 'TE': turbulent boundary layer trailing-edge noise.
+            - 'TI': Turbulent inflow noise.
+            - 'ST': Stall noise.
+            - 'TP': Tip noise. (not implemented in HAWC2 version <= 13.1.0)
+
+    Returns
+    -------
+    A pandas DataFrame with the spectrogram of the selected noise model, and wind turbine blade.
+    Index (axis=0) is the frequency axis, Columns (axis=1) is the time axis.
+
+    """
+    # Get the selected data from the DataFrame.
+    extract: pd.Series = h2_noise[blade][model]
+    # Reshape from the MultiIndexed Series (N_f * N_t, 1) to a simply indexed DataFrame (N_f, N_t).
+    extract: pd.DataFrame = extract.reset_index().pivot(index='f (Hz)', columns='t (s)', values=model)
+
+    return extract
 
 
 def simulate_hawc2_noise(model_path: str | os.PathLike, htc_filename: str | os.PathLike, case_name: str,
