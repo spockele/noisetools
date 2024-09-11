@@ -1,9 +1,5 @@
 """Module with all function to connect to HAWC2.
 """
-from wetb import hawc2
-import pandas as pd
-import numpy as np
-import os
 
 # Copyright 2024 Josephine Pockelé
 #
@@ -18,6 +14,14 @@ import os
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+
+from wetb import hawc2
+import pandas as pd
+import numpy as np
+import os
+
+
+__all__ = ['read_hawc2_noise_psd', 'simulate_hawc2_noise', ]
 
 
 HAWC2_PATH = os.path.join(os.getenv('APPDATA'), 'HAWC2 32-bit', 'HAWC2MB.exe')
