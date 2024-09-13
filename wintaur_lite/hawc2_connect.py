@@ -287,4 +287,4 @@ def simulate_hawc2_noise(model_path: str | os.PathLike, htc_filename: str | os.P
         print(f'Caught exception when running HAWC2 noise simulation: {e}.')
 
     # Output the file paths of all files relevant to this case
-    return htc_outpath, os.path.join(model_path, log_file), os.path.join(model_path, res_file),
+    return htc_outpath, os.path.join(model_path, log_file), os.path.join(model_path, res_file)

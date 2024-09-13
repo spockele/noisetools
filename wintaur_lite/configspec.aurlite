@@ -9,10 +9,13 @@
     wdir = float_list(min=3, max=3, default=list(0., 0., 0.))
 
 [hawc2_noise]
+    hub_height = float(min=0.)
     time = float_list(min=2, max=2)
+    bldata = string()
+    base_htc = string()
+    run = boolean(default=True)
     dt = float(min=1e-12, default=0.5)
     z0 = float(min=1e-12, default=1.0)
-    bldate = string()
 
 [observers]
     [[__many__]]
