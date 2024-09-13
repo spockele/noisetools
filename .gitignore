@@ -136,8 +136,16 @@ dmypy.json
 *.wav
 *.mp3
 
+# Excluding plots because there are too many
+*.png
+*.jpg
+*.pdf
+
 # Temp exclusion of the docs folder, until I figure that one out a bit more
 docs/
+
+# Verification data to be put elsewhere, because it is too much
+verification/sound_reconstruction_data
 
 # Excluding HAWC2 model folders
 nrel-5mw-rwt/
