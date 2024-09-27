@@ -28,7 +28,7 @@ References
 
 import numpy as np
 import scipy.special as sps
-from .constants import c
+from constants import c
 
 
 __all__ = ['ground_reflection', ]
@@ -147,7 +147,7 @@ def ground_reflection(frequency: int | float | np.number | np.ndarray,
     if rec_xyz.size != 3:
         raise ValueError(f'Parameter rec_xyz must have exactly 3 elements, but got {rec_xyz.size} elements.')
 
-    if np.sign(src_xyz[2]) != np.sign(rec_xyz[2]):
+    if np.sign(src_xyz[2]) != np.sign(rec_xyz[2]) and not rec_xyz[2] == 0.:
         raise ValueError(f'Source and receiver z-coordinate should have the same sign, since the ground reflection '
                          f'function assumes the ground is at z=0 m.')
     # Reshape the coordinates to a workable form.
