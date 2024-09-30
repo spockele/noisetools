@@ -34,19 +34,16 @@ References
 from configobj import ConfigObj, flatten_errors, get_extra_values
 from configobj.validate import Validator, VdtMissingValue
 from noisetools import hawc2 as h2
-import matplotlib.pyplot as plt
 import scipy.io as spio
-import pandas as pd
 import numpy as np
 import warnings
 import os
 
-
-from atmospheric_absorption import *
-from sound_reconstruction import *
-from ground_reflection import *
-from hawc2_connect import *
-from constants import *
+from .atmospheric_absorption import *
+from .sound_reconstruction import *
+from .ground_reflection import *
+from .hawc2_connect import *
+from .constants import *
 
 # Define the WinTAurCase configspec.
 configspec_path = os.path.abspath(os.path.join('wintaur_lite', 'configspec.aurlite'))
@@ -72,6 +69,8 @@ class WinTAurCase(ConfigObj):
         self.case_name = case_name
         # Define the path of this specific case.
         self.case_path: str = os.path.join(project_path, case_name + '.aurlite')
+        self.wav_path = os.path.join(self.project_path, 'wav')
+        self.base_wav_path = os.path.join(self.wav_path, case_name)
         # Initialise the ConfigObj class.
         super().__init__(self.case_path, configspec=configspec)
 
@@ -79,25 +78,25 @@ class WinTAurCase(ConfigObj):
         validation = self.validate(validator, preserve_errors=True)
 
         # Check for HAWC2 output files.
-        if (not os.path.exists(h2c.fname_hawc2_noise_psd(self.project_path, self.case_name, 1))
+        if (not os.path.exists(fname_hawc2_noise_psd(self.project_path, self.case_name, 1))
                 and not self['hawc2_noise']['run']):
 
-            raise FileNotFoundError("Section hawc2_noise, entry 'run': No HAWC2 noise output found for this case. "
-                                    "Set hawc2_noise.run to True.")
+            raise FileNotFoundError(f"{self.case_name}, Section hawc2_noise, entry 'run': "
+                                    f"No HAWC2 noise output found for this case. Set hawc2_noise.run to True.")
 
         # Go over the errors in the validation.
         for section, key, error in flatten_errors(self, validation):
             # If there is an actual Exception, change the message and raise it.
             if issubclass(type(error), Exception):
                 msg = error.args[0]
-                msg = f"Section {section}, entry '{key}': " + msg
+                msg = f"{self.case_name}, Section {section}, entry '{key}': " + msg
                 error.args = (msg, )
                 raise error
 
             # If the error is a boolean, and it is False, a section entry is missing. Raise a VdtMissingValue.
             elif isinstance(error, bool) and not (section[0] == 'hawc2_noise' and not self['hawc2_noise']['run']):
                 if not error:
-                    raise VdtMissingValue(f"Section {section}, entry '{key}': no value provided.")
+                    raise VdtMissingValue(f"{self.case_name}, Section {section}, entry '{key}': no value provided.")
 
         # Initialise collection of warnings for extra values.
         extra_warn = []
@@ -109,13 +108,16 @@ class WinTAurCase(ConfigObj):
 
         # First raise a VdtMissingValue in case no observers are defined.
         if not self['observers'] and self['hawc2_noise']['run']:
-            raise VdtMissingValue(f"Section ['observers']: no observers defined.")
+            raise VdtMissingValue(f"{self.case_path}: Section ['observers']: no observers defined.")
 
         # Only after that, warn the user of extra entries in the case file.
         for warn_msg in extra_warn:
             warnings.warn(warn_msg, category=UserWarning, stacklevel=2)
 
-    def _hawc2_noise(self):
+    def __repr__(self) -> str:
+        return f"<WinTAurCase: '{self.case_name}' in project '{self.project_path}'>"
+
+    def _hawc2_noise(self) -> None:
         """
         Run the HAWC2 noise simulation for this case.
 
@@ -127,6 +129,7 @@ class WinTAurCase(ConfigObj):
             - Directory and file name for the HAWC2 base output files. (without the file extensions)
 
         """
+        # Set up the input dictionaries for the HAWC2 simulation function.
         simulation_params = [
             {'name': 'time_stop', 'values': [self['hawc2_noise']['time'][1], ], 'comments': ''},
         ]
@@ -162,143 +165,128 @@ class WinTAurCase(ConfigObj):
             {'type': 'aero', 'name': 'lambda', 'args': [], 'comments': ''},
         ]
 
+        # Create the list of observer points for HAWC2.
         xyz_observers = []
         for observer in self['observers'].values():
             xyz_observers.append(observer['pos'])
 
-        htc_outpath, log_file, res_file = simulate_hawc2_noise(self.project_path, self['hawc2_noise']['base_htc'],
-                                                               self.case_name, simulation_params, wind_params,
-                                                               output_params, aero_noise_params, xyz_observers)
-
-        # Output the file paths of all files relevant to this case
-        return htc_outpath, log_file, res_file
+        # Run the HAWC2 simulation.
+        simulate_hawc2_noise(self.project_path, self['hawc2_noise']['base_htc'], self.case_name,
+                             simulation_params, wind_params, output_params, aero_noise_params, xyz_observers)
 
     def run(self) -> None:
         """
-
-        Returns
-        -------
-
+        Run this auralisation case.
         """
+        # Run HAWC2 if so desired by the input file.
         if self['hawc2_noise']['run']:
+            print(f'\tRunning HAWC2 simulation.')
             self._hawc2_noise()
 
-        skip = 1
+        # Create the wav file output folder in the project directory.
+        if not os.path.exists(self.wav_path):
+            os.mkdir(self.wav_path)
+
         # Loop over the existing microphone outputs of the HAWC2 noise output
         obs = 1
         while os.path.exists(fname_hawc2_noise_psd(self.project_path, self.case_name, obs)):
+            print(f'\tAuralising noise for observer position {obs}.')
             # Load the noise file.
             h2_noise, h2_info, obs_pos = h2.read_hawc2_noise_psd(self.project_path, self.case_name, obs)
 
-            # Get the PSD per blade
-            blade1_psd = h2.extract_hawc2_noise(h2_noise, 'Blade 1', 'All')
-            blade2_psd = h2.extract_hawc2_noise(h2_noise, 'Blade 2', 'All')
-            blade3_psd = h2.extract_hawc2_noise(h2_noise, 'Blade 3', 'All')
+            # Define the expected hop size.
+            nhop = int(self['reconstruction']['fs'] * (h2_info.index[1] - h2_info.index[0])) + 1
+            # Calculate the expected signal length.
+            #   The second term compensates for uneven overlap values resulting in slightly shorter signals.
+            expected_signal_length = nhop * h2_info.index.size - (self['reconstruction']['overlap'] % 2) * nhop // 2
+            # Initialise lists to store the per-blade direct and reflected signals to.
+            sig_direct = np.empty((3, expected_signal_length))
+            sig_reflect = np.empty((3, expected_signal_length))
 
-            # Convert the blade azimuths to radians
-            h2_info.loc[:, ['azim 0 (deg)', 'azim 1 (deg)', 'azim 2 (deg)']] = np.radians(
-                h2_info.loc[:, ['azim 0 (deg)', 'azim 1 (deg)', 'azim 2 (deg)']] + 90.)
+            # Loop over the three blades
+            for blade in (1, 2, 3):
+                # Extract the specific PSD for this blade
+                psd = h2.extract_hawc2_noise(h2_noise, f'Blade {blade}', 'All')
+                # Extract the azimuth angle time series for this blade.
+                azim = np.radians(h2_info.loc[:, f'azim {blade} (deg)'])
 
-            # Set the source points at 85% of the blade radius.
-            h2_info.loc[:, 'x1'] = h2_info.loc[:, 'hub x (m)'] + .85 * h2_info.loc[:, 'r (m)'] * np.cos(h2_info.loc[:, 'azim 0 (deg)'])
-            h2_info.loc[:, 'y1'] = h2_info.loc[:, 'hub y (m)']
-            h2_info.loc[:, 'z1'] = h2_info.loc[:, 'hub z (m)'] - .85 * h2_info.loc[:, 'r (m)'] * np.sin(h2_info.loc[:, 'azim 0 (deg)'])
+                # Set the source point at 85% of the blade radius.
+                x = h2_info.loc[:, 'hub x (m)'] - .85 * h2_info.loc[:, 'r (m)'] * np.sin(azim)
+                y = h2_info.loc[:, 'hub y (m)']
+                z = h2_info.loc[:, 'hub z (m)'] - .85 * h2_info.loc[:, 'r (m)'] * np.cos(azim)
 
-            h2_info.loc[:, 'x2'] = h2_info.loc[:, 'hub x (m)'] + .85 * h2_info.loc[:, 'r (m)'] * np.cos(h2_info.loc[:, 'azim 1 (deg)'])
-            h2_info.loc[:, 'y2'] = h2_info.loc[:, 'hub y (m)']
-            h2_info.loc[:, 'z2'] = h2_info.loc[:, 'hub z (m)'] - .85 * h2_info.loc[:, 'r (m)'] * np.sin(h2_info.loc[:, 'azim 1 (deg)'])
+                # Copy the PSDs for the direct and reflected signals per blade.
+                psd_direct = np.sqrt(psd.copy())
+                psd_reflect = np.sqrt(psd.copy())
 
-            h2_info.loc[:, 'x3'] = h2_info.loc[:, 'hub x (m)'] + .85 * h2_info.loc[:, 'r (m)'] * np.cos(h2_info.loc[:, 'azim 2 (deg)'])
-            h2_info.loc[:, 'y3'] = h2_info.loc[:, 'hub y (m)']
-            h2_info.loc[:, 'z3'] = h2_info.loc[:, 'hub z (m)'] - .85 * h2_info.loc[:, 'r (m)'] * np.sin(h2_info.loc[:, 'azim 2 (deg)'])
+                # Define the frequency list for the spectrogram.
+                f = psd.index.to_numpy()
 
-            # Select from the time series using the skip parameter.
-            t_select = h2_info.index[::skip]
+                # Loop over the time dimension.
+                for t in h2_info.index:
+                    # Set the source position.
+                    src_pos = np.array((x.loc[t], y.loc[t], z.loc[t])).flatten()
+                    # Calculate the ground reflection for this timestep
+                    direct_term, reflect_term, direct_dist, reflect_dist = gnd_reflection(
+                        f, sigma_e_dict[self['conditions']['grnd']], src_pos, np.array(obs_pos))
+                    # Calculate the direct and reflected atmospheric absorption
+                    direct_abs = atm_absorption(f, self['conditions']['humi'], self['conditions']['pres'],
+                                                self['conditions']['temp'], direct_dist)
+                    reflect_abs = atm_absorption(f, self['conditions']['humi'], self['conditions']['pres'],
+                                                 self['conditions']['temp'], reflect_dist)
 
-            # Copy the PSDs for the direct and reflected signals per blade.
-            blade1_psd_direct = np.sqrt(blade1_psd.copy()).loc[:, t_select]
-            blade1_psd_reflect = np.sqrt(blade1_psd.copy()).loc[:, t_select]
-            blade2_psd_direct = np.sqrt(blade2_psd.copy()).loc[:, t_select]
-            blade2_psd_reflect = np.sqrt(blade2_psd.copy()).loc[:, t_select]
-            blade3_psd_direct = np.sqrt(blade3_psd.copy()).loc[:, t_select]
-            blade3_psd_reflect = np.sqrt(blade3_psd.copy()).loc[:, t_select]
+                    # Apply these correction spectra to the correct PSD.
+                    psd_direct.loc[:, t] *= np.abs(direct_abs * direct_term).flatten()
+                    psd_reflect.loc[:, t] *= np.abs(reflect_abs * reflect_term).flatten()
 
-            # Loop over time.
-            for t in h2_info.index[::skip]:
-                # Calculate the ground reflection for this timestep for blade 1
-                direct_term, reflect_term, direct_dist, reflect_dist = gnd_reflection(
-                    blade1_psd.index.to_numpy(), sigma_e_dict[self['conditions']['grnd']],
-                    h2_info.loc[t, ['x1', 'y1', 'z1']].to_numpy(), np.array(obs_pos))
-                # Calculate the direct and reflected atmospheric absorption for blade 1
-                direct_abs = atm_absorption(blade1_psd.index.to_numpy(), self['conditions']['humi'],
-                                            self['conditions']['pres'], self['conditions']['temp'], direct_dist)
-                reflect_abs = atm_absorption(blade1_psd.index.to_numpy(), self['conditions']['humi'],
-                                             self['conditions']['pres'], self['conditions']['temp'], reflect_dist)
+                # Add the direct signal to its list.
+                sig_direct[blade - 1] = broadband_synthesis(psd_direct, fs=self['reconstruction']['fs'],
+                                                            overlap=self['reconstruction']['overlap'])
+                # Add the reflected signal to its list.
+                sig_reflect[blade - 1] = broadband_synthesis(psd_reflect, fs=self['reconstruction']['fs'],
+                                                             overlap=self['reconstruction']['overlap'])
 
-                # Apply these correction spectra to the correct PSD.
-                blade1_psd_direct.loc[:, t] *= np.abs(direct_abs * direct_term).flatten()
-                blade1_psd_reflect.loc[:, t] *= np.abs(reflect_abs * reflect_term).flatten()
+            # Sum the signals of the blades to form the final signal.
+            sig_final = np.sum(sig_direct, axis=0) + np.sum(sig_reflect, axis=0)
 
-                # Calculate the ground reflection for this timestep for blade 2
-                direct_term, reflect_term, direct_dist, reflect_dist = gnd_reflection(
-                    blade2_psd.index.to_numpy(), sigma_e_dict[self['conditions']['grnd']],
-                    h2_info.loc[t, ['x2', 'y2', 'z2']].to_numpy(), np.array(obs_pos))
-                # Calculate the direct and reflected atmospheric absorption for blade 2
-                direct_abs = atm_absorption(blade2_psd.index.to_numpy(), self['conditions']['humi'],
-                                            self['conditions']['pres'], self['conditions']['temp'], direct_dist)
-                reflect_abs = atm_absorption(blade2_psd.index.to_numpy(), self['conditions']['humi'],
-                                             self['conditions']['pres'], self['conditions']['temp'], reflect_dist)
-
-                # Apply these correction spectra to the correct PSD.
-                blade2_psd_direct.loc[:, t] *= np.abs(direct_abs * direct_term).flatten()
-                blade2_psd_reflect.loc[:, t] *= np.abs(reflect_abs * reflect_term).flatten()
-
-                # Calculate the ground reflection for this timestep for blade 3
-                direct_term, reflect_term, direct_dist, reflect_dist = gnd_reflection(
-                    blade3_psd.index.to_numpy(), sigma_e_dict[self['conditions']['grnd']],
-                    h2_info.loc[t, ['x3', 'y3', 'z3']].to_numpy(), np.array(obs_pos))
-                # Calculate the direct and reflected atmospheric absorption for blade 3
-                direct_abs = atm_absorption(blade3_psd.index.to_numpy(), self['conditions']['humi'],
-                                            self['conditions']['pres'], self['conditions']['temp'], direct_dist)
-                reflect_abs = atm_absorption(blade3_psd.index.to_numpy(), self['conditions']['humi'],
-                                             self['conditions']['pres'], self['conditions']['temp'], reflect_dist)
-
-                # Apply these correction spectra to the correct PSD.
-                blade3_psd_direct.loc[:, t] *= np.abs(direct_abs * direct_term).flatten()
-                blade3_psd_reflect.loc[:, t] *= np.abs(reflect_abs * reflect_term).flatten()
-
-            # Reconstruct all required signals.
-            blade1_sig_direct = broadband_synthesis(blade1_psd_direct, overlap=3)
-            blade1_sig_reflect = broadband_synthesis(blade1_psd_reflect, overlap=3)
-            blade2_sig_direct = broadband_synthesis(blade2_psd_direct, overlap=3)
-            blade2_sig_reflect = broadband_synthesis(blade2_psd_reflect, overlap=3)
-            blade3_sig_direct = broadband_synthesis(blade3_psd_direct, overlap=3)
-            blade3_sig_reflect = broadband_synthesis(blade3_psd_reflect, overlap=3)
-
-            # Sum these signals to create the final one.
-            sig_final = (
-                blade1_sig_direct + blade1_sig_reflect) + (
-                blade2_sig_direct + blade2_sig_reflect) + (
-                blade3_sig_direct + blade3_sig_reflect
-            )
-
-            # For now, plot the signals, to show the final results.
-            plt.plot(blade1_sig_direct, '-', color='tab:blue')
-            plt.plot(blade1_sig_reflect, ':', color='tab:blue')
-            plt.plot(blade2_sig_direct, '-', color='tab:orange')
-            plt.plot(blade2_sig_reflect, ':', color='tab:orange')
-            plt.plot(blade3_sig_direct, '-', color='tab:green')
-            plt.plot(blade3_sig_reflect, ':', color='tab:green')
-
-            plt.plot(sig_final, 'k', alpha=0.5)
-            plt.show()
-
-            # spio.wavfile.write(f'test_obs{obs}_dt004.wav', 44100, sig_final)
+            # Set the full wav path for this case.
+            wav_path = self.base_wav_path + f'_obs{obs}.wav'
+            # Write to a wav file.
+            spio.wavfile.write(wav_path, self['reconstruction']['fs'], sig_final)
 
             # Go to the next microphone position.
             obs += 1
 
 
-if __name__ == '__main__':
-    wtl_file = WinTAurCase('nrel-5mw-rwt', 'aeronoise')
-    wtl_file.run()
+class WinTAurProject:
+    """
+    Class to manage a full WinTAur lite project.
+
+    Parameters
+    ----------
+    project_path: str | os.PathLike
+        Path to the WinTAur Lite project folder.
+    """
+    def __init__(self, project_path: str | os.PathLike,
+                 ) -> None:
+        self.project_path = project_path
+        self.case_names = [case.replace('.aurlite', '') for case in os.listdir(self.project_path)
+                           if case.endswith('.aurlite')]
+        self.cases = [WinTAurCase(self.project_path, case) for case in self.case_names]
+
+    def run(self) -> None:
+        """
+        Run all WinTAur cases.
+        """
+        for case in self.cases:
+            print(f"Running case: '{case.case_name}'")
+            case.run()
+
+
+def main():
+    """
+    Main function to call from the run script.
+    """
+    project = input(f'Enter project path here: ')
+    project = WinTAurProject(project)
+    project.run()
