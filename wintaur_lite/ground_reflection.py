@@ -31,7 +31,7 @@ import scipy.special as sps
 from constants import c
 
 
-__all__ = ['ground_reflection', ]
+__all__ = ['gnd_reflection', ]
 
 
 def spherical_wave_correction(num_distance: int | float | complex | np.number | np.ndarray,
@@ -83,9 +83,9 @@ def numerical_distance(frequency:  int | float | np.number | np.ndarray,
                    (1 + (np.sin(theta) / impedance)))
 
 
-def ground_impedance(frequency: int | float | np.number | np.ndarray,
-                     sigma_e: int | float | np.number,
-                     ) -> complex | np.complexfloating | np.ndarray:
+def gnd_impedance(frequency: int | float | np.number | np.ndarray,
+                  sigma_e: int | float | np.number,
+                  ) -> complex | np.complexfloating | np.ndarray:
     """
     Determines the normalised acoustic surface impedance of ground reflection (Eq. 3.20 in [1]_)
 
@@ -105,13 +105,13 @@ def ground_impedance(frequency: int | float | np.number | np.ndarray,
     return 1 + .0511 * (frequency / sigma_e) ** (-.75) + 0.0768j * (frequency / sigma_e) ** (-.73)
 
 
-def ground_reflection(frequency: int | float | np.number | np.ndarray,
-                      sigma_e: int | float | np.number,
-                      src_xyz: np.ndarray[int | float | np.number, ],
-                      rec_xyz: np.ndarray[int | float | np.number, ],
-                      ) -> tuple[complex | np.complexfloating | np.ndarray,
-                                 complex | np.complexfloating | np.ndarray,
-                                 float | np.floating, float | np.floating]:
+def gnd_reflection(frequency: int | float | np.number | np.ndarray,
+                   sigma_e: int | float | np.number,
+                   src_xyz: np.ndarray[int | float | np.number, ],
+                   rec_xyz: np.ndarray[int | float | np.number, ],
+                   ) -> tuple[complex | np.complexfloating | np.ndarray,
+                              complex | np.complexfloating | np.ndarray,
+                              float | np.floating, float | np.floating]:
     """
     Calculation of the ground reflection correction (given the ground is at z=0 m) for a given source-receiver pair.
     Implementation based on the description by Arntzen [1]_ of the model by Embleton, Piercy and Daigle [2]_.
@@ -164,7 +164,7 @@ def ground_reflection(frequency: int | float | np.number | np.ndarray,
     theta = np.arctan2(height_distance, ground_distance)
 
     # Determine the wave reflection factor.
-    impedance = ground_impedance(frequency, sigma_e)
+    impedance = gnd_impedance(frequency, sigma_e)
     wave_reflection = (impedance * np.sin(theta) - 1) / (impedance * np.sin(theta) + 1)
     # Determine the spherical correction factor.
     num_distance = numerical_distance(frequency, impedance, reflection_distance, theta)

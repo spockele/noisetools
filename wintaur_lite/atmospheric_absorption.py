@@ -32,8 +32,10 @@ import numpy as np
 __all__ = ['atm_absorption', 'atm_alpha', ]
 
 
-def oxygen_resonance_frequency(humidity_abs: int | float | np.number, pressure: int | float | np.number,
-                               p_0: int | float | np.number = 101325.) -> float | np.floating:
+def oxygen_resonance_frequency(humidity_abs: int | float | np.number,
+                               pressure: int | float | np.number,
+                               p_0: int | float | np.number = 101325.,
+                               ) -> float | np.floating:
     """
     Equation for the sound resonance frequency of oxygen atoms (Eq. 4 in [1]_).
 
@@ -59,9 +61,12 @@ def oxygen_resonance_frequency(humidity_abs: int | float | np.number, pressure: 
     return (pressure / p_0) * (24. + 4.04e4 * humidity_abs * (.02 + humidity_abs) / (.391 + humidity_abs))
 
 
-def nitrogen_resonance_frequency(humidity_abs: int | float | np.number, pressure: int | float | np.number,
-                                 temperature: int | float | np.number, p_0: int | float | np.number = 101325.,
-                                 t_0: int | float | np.number = 293.15) -> float | np.floating:
+def nitrogen_resonance_frequency(humidity_abs: int | float | np.number,
+                                 pressure: int | float | np.number,
+                                 temperature: int | float | np.number,
+                                 p_0: int | float | np.number = 101325.,
+                                 t_0: int | float | np.number = 293.15,
+                                 ) -> float | np.floating:
     """
     Equation for the sound resonance frequency of nitrogen atoms (Eq. 5 in [1]_).
 
@@ -93,7 +98,8 @@ def nitrogen_resonance_frequency(humidity_abs: int | float | np.number, pressure
     return f1 * f2
 
 
-def water_vapour_saturation_pressure(temperature: int | float | np.number, ) -> float | np.floating:
+def water_vapour_saturation_pressure(temperature: int | float | np.number,
+                                     ) -> float | np.floating:
     """
     Equation for the water vapour saturation pressure (Eq. 2 in [1]_).
 
