@@ -226,21 +226,21 @@ class WinTAurCase(ConfigObj):
             # Loop over time.
             for t in h2_info.index[::skip]:
                 # Calculate the ground reflection for this timestep for blade 1
-                direct_term, reflect_term, direct_dist, reflect_dist = gr.gnd_reflection(
+                direct_term, reflect_term, direct_dist, reflect_dist = gnd_reflection(
                     blade1_psd.index.to_numpy(), sigma_e_dict[self['conditions']['grnd']],
                     h2_info.loc[t, ['x1', 'y1', 'z1']].to_numpy(), np.array(obs_pos))
                 # Calculate the direct and reflected atmospheric absorption for blade 1
                 direct_abs = atm_absorption(blade1_psd.index.to_numpy(), self['conditions']['humi'],
-                                               self['conditions']['pres'], self['conditions']['temp'], direct_dist)
+                                            self['conditions']['pres'], self['conditions']['temp'], direct_dist)
                 reflect_abs = atm_absorption(blade1_psd.index.to_numpy(), self['conditions']['humi'],
-                                                self['conditions']['pres'], self['conditions']['temp'], reflect_dist)
+                                             self['conditions']['pres'], self['conditions']['temp'], reflect_dist)
 
                 # Apply these correction spectra to the correct PSD.
                 blade1_psd_direct.loc[:, t] *= np.abs(direct_abs * direct_term).flatten()
                 blade1_psd_reflect.loc[:, t] *= np.abs(reflect_abs * reflect_term).flatten()
 
                 # Calculate the ground reflection for this timestep for blade 2
-                direct_term, reflect_term, direct_dist, reflect_dist = gr.gnd_reflection(
+                direct_term, reflect_term, direct_dist, reflect_dist = gnd_reflection(
                     blade2_psd.index.to_numpy(), sigma_e_dict[self['conditions']['grnd']],
                     h2_info.loc[t, ['x2', 'y2', 'z2']].to_numpy(), np.array(obs_pos))
                 # Calculate the direct and reflected atmospheric absorption for blade 2
@@ -254,7 +254,7 @@ class WinTAurCase(ConfigObj):
                 blade2_psd_reflect.loc[:, t] *= np.abs(reflect_abs * reflect_term).flatten()
 
                 # Calculate the ground reflection for this timestep for blade 3
-                direct_term, reflect_term, direct_dist, reflect_dist = gr.gnd_reflection(
+                direct_term, reflect_term, direct_dist, reflect_dist = gnd_reflection(
                     blade3_psd.index.to_numpy(), sigma_e_dict[self['conditions']['grnd']],
                     h2_info.loc[t, ['x3', 'y3', 'z3']].to_numpy(), np.array(obs_pos))
                 # Calculate the direct and reflected atmospheric absorption for blade 3
