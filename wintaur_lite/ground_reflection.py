@@ -28,7 +28,7 @@ References
 
 import numpy as np
 import scipy.special as sps
-from constants import c
+from .constants import c
 
 
 __all__ = ['gnd_reflection', ]
@@ -50,7 +50,15 @@ def spherical_wave_correction(num_distance: int | float | complex | np.number | 
         Delft University of Technology, Delft, Netherlands, 2014. [Online]. Available:
         https://doi.org/10.4233/uuid:c56e213c-82db-423d-a5bd-503554653413
     """
-    return 1 + 1j * num_distance * np.sqrt(np.pi) * np.exp(-num_distance ** 2) * sps.erfc(-1j * num_distance)
+    fsph = np.zeros(num_distance.shape, dtype=complex)
+    # Apply a filter to the numerical distance w, since |w| > 25 results in NaN values from the error function.
+    #   The spherical wave correction for these large values of w converge to 0.
+    fltr = np.abs(num_distance) <= 25
+    # Splitting the equation over two lines to isolate the error function in any problems.
+    fsph[fltr] = 1j * num_distance[fltr] * np.sqrt(np.pi) * np.exp(-num_distance[fltr] ** 2)
+    fsph[fltr] = 1 + fsph[fltr] * sps.erfc(-1j * num_distance[fltr])
+
+    return fsph
 
 
 def numerical_distance(frequency:  int | float | np.number | np.ndarray,
@@ -169,6 +177,10 @@ def gnd_reflection(frequency: int | float | np.number | np.ndarray,
     # Determine the spherical correction factor.
     num_distance = numerical_distance(frequency, impedance, reflection_distance, theta)
     spherical_correction = spherical_wave_correction(num_distance)
+    if np.any(np.isnan(spherical_correction)):
+        print(np.min(np.abs(num_distance[np.isnan(spherical_correction)])))
+        print(np.max(np.abs(num_distance[np.isnan(spherical_correction)])))
+        print()
     # Combine into the reflection factor Q.
     reflection_factor = wave_reflection + (1 - wave_reflection) * spherical_correction
 
