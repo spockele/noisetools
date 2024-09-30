@@ -34,19 +34,19 @@ References
 from configobj import ConfigObj, flatten_errors, get_extra_values
 from configobj.validate import Validator, VdtMissingValue
 from noisetools import hawc2 as h2
+import matplotlib.pyplot as plt
 import scipy.io as spio
 import pandas as pd
 import numpy as np
 import warnings
 import os
 
-import matplotlib.pyplot as plt
 
+from atmospheric_absorption import *
+from sound_reconstruction import *
+from ground_reflection import *
+from hawc2_connect import *
 from constants import *
-import hawc2_connect as h2c
-import ground_reflection as gr
-import atmospheric_absorption as aa
-import sound_reconstruction as sr
 
 # Define the WinTAurCase configspec.
 configspec_path = os.path.abspath(os.path.join('wintaur_lite', 'configspec.aurlite'))
@@ -166,14 +166,9 @@ class WinTAurCase(ConfigObj):
         for observer in self['observers'].values():
             xyz_observers.append(observer['pos'])
 
-        htc_outpath, log_file, res_file = h2c.simulate_hawc2_noise(self.project_path,
-                                                                   self['hawc2_noise']['base_htc'],
-                                                                   self.case_name,
-                                                                   simulation_params,
-                                                                   wind_params,
-                                                                   output_params,
-                                                                   aero_noise_params,
-                                                                   xyz_observers)
+        htc_outpath, log_file, res_file = simulate_hawc2_noise(self.project_path, self['hawc2_noise']['base_htc'],
+                                                               self.case_name, simulation_params, wind_params,
+                                                               output_params, aero_noise_params, xyz_observers)
 
         # Output the file paths of all files relevant to this case
         return htc_outpath, log_file, res_file
@@ -191,7 +186,7 @@ class WinTAurCase(ConfigObj):
         skip = 1
         # Loop over the existing microphone outputs of the HAWC2 noise output
         obs = 1
-        while os.path.exists(h2c.fname_hawc2_noise_psd(self.project_path, self.case_name, obs)):
+        while os.path.exists(fname_hawc2_noise_psd(self.project_path, self.case_name, obs)):
             # Load the noise file.
             h2_noise, h2_info, obs_pos = h2.read_hawc2_noise_psd(self.project_path, self.case_name, obs)
 
@@ -231,13 +226,13 @@ class WinTAurCase(ConfigObj):
             # Loop over time.
             for t in h2_info.index[::skip]:
                 # Calculate the ground reflection for this timestep for blade 1
-                direct_term, reflect_term, direct_dist, reflect_dist = gr.ground_reflection(
+                direct_term, reflect_term, direct_dist, reflect_dist = gr.gnd_reflection(
                     blade1_psd.index.to_numpy(), sigma_e_dict[self['conditions']['grnd']],
                     h2_info.loc[t, ['x1', 'y1', 'z1']].to_numpy(), np.array(obs_pos))
                 # Calculate the direct and reflected atmospheric absorption for blade 1
-                direct_abs = aa.atm_absorption(blade1_psd.index.to_numpy(), self['conditions']['humi'],
+                direct_abs = atm_absorption(blade1_psd.index.to_numpy(), self['conditions']['humi'],
                                                self['conditions']['pres'], self['conditions']['temp'], direct_dist)
-                reflect_abs = aa.atm_absorption(blade1_psd.index.to_numpy(), self['conditions']['humi'],
+                reflect_abs = atm_absorption(blade1_psd.index.to_numpy(), self['conditions']['humi'],
                                                 self['conditions']['pres'], self['conditions']['temp'], reflect_dist)
 
                 # Apply these correction spectra to the correct PSD.
@@ -245,40 +240,40 @@ class WinTAurCase(ConfigObj):
                 blade1_psd_reflect.loc[:, t] *= np.abs(reflect_abs * reflect_term).flatten()
 
                 # Calculate the ground reflection for this timestep for blade 2
-                direct_term, reflect_term, direct_dist, reflect_dist = gr.ground_reflection(
+                direct_term, reflect_term, direct_dist, reflect_dist = gr.gnd_reflection(
                     blade2_psd.index.to_numpy(), sigma_e_dict[self['conditions']['grnd']],
                     h2_info.loc[t, ['x2', 'y2', 'z2']].to_numpy(), np.array(obs_pos))
                 # Calculate the direct and reflected atmospheric absorption for blade 2
-                direct_abs = aa.atm_absorption(blade2_psd.index.to_numpy(), self['conditions']['humi'],
-                                               self['conditions']['pres'], self['conditions']['temp'], direct_dist)
-                reflect_abs = aa.atm_absorption(blade2_psd.index.to_numpy(), self['conditions']['humi'],
-                                                self['conditions']['pres'], self['conditions']['temp'], reflect_dist)
+                direct_abs = atm_absorption(blade2_psd.index.to_numpy(), self['conditions']['humi'],
+                                            self['conditions']['pres'], self['conditions']['temp'], direct_dist)
+                reflect_abs = atm_absorption(blade2_psd.index.to_numpy(), self['conditions']['humi'],
+                                             self['conditions']['pres'], self['conditions']['temp'], reflect_dist)
 
                 # Apply these correction spectra to the correct PSD.
                 blade2_psd_direct.loc[:, t] *= np.abs(direct_abs * direct_term).flatten()
                 blade2_psd_reflect.loc[:, t] *= np.abs(reflect_abs * reflect_term).flatten()
 
                 # Calculate the ground reflection for this timestep for blade 3
-                direct_term, reflect_term, direct_dist, reflect_dist = gr.ground_reflection(
+                direct_term, reflect_term, direct_dist, reflect_dist = gr.gnd_reflection(
                     blade3_psd.index.to_numpy(), sigma_e_dict[self['conditions']['grnd']],
                     h2_info.loc[t, ['x3', 'y3', 'z3']].to_numpy(), np.array(obs_pos))
                 # Calculate the direct and reflected atmospheric absorption for blade 3
-                direct_abs = aa.atm_absorption(blade3_psd.index.to_numpy(), self['conditions']['humi'],
-                                               self['conditions']['pres'], self['conditions']['temp'], direct_dist)
-                reflect_abs = aa.atm_absorption(blade3_psd.index.to_numpy(), self['conditions']['humi'],
-                                                self['conditions']['pres'], self['conditions']['temp'], reflect_dist)
+                direct_abs = atm_absorption(blade3_psd.index.to_numpy(), self['conditions']['humi'],
+                                            self['conditions']['pres'], self['conditions']['temp'], direct_dist)
+                reflect_abs = atm_absorption(blade3_psd.index.to_numpy(), self['conditions']['humi'],
+                                             self['conditions']['pres'], self['conditions']['temp'], reflect_dist)
 
                 # Apply these correction spectra to the correct PSD.
                 blade3_psd_direct.loc[:, t] *= np.abs(direct_abs * direct_term).flatten()
                 blade3_psd_reflect.loc[:, t] *= np.abs(reflect_abs * reflect_term).flatten()
 
             # Reconstruct all required signals.
-            blade1_sig_direct = sr.broadband_synthesis(blade1_psd_direct, overlap=3)
-            blade1_sig_reflect = sr.broadband_synthesis(blade1_psd_reflect, overlap=3)
-            blade2_sig_direct = sr.broadband_synthesis(blade2_psd_direct, overlap=3)
-            blade2_sig_reflect = sr.broadband_synthesis(blade2_psd_reflect, overlap=3)
-            blade3_sig_direct = sr.broadband_synthesis(blade3_psd_direct, overlap=3)
-            blade3_sig_reflect = sr.broadband_synthesis(blade3_psd_reflect, overlap=3)
+            blade1_sig_direct = broadband_synthesis(blade1_psd_direct, overlap=3)
+            blade1_sig_reflect = broadband_synthesis(blade1_psd_reflect, overlap=3)
+            blade2_sig_direct = broadband_synthesis(blade2_psd_direct, overlap=3)
+            blade2_sig_reflect = broadband_synthesis(blade2_psd_reflect, overlap=3)
+            blade3_sig_direct = broadband_synthesis(blade3_psd_direct, overlap=3)
+            blade3_sig_reflect = broadband_synthesis(blade3_psd_reflect, overlap=3)
 
             # Sum these signals to create the final one.
             sig_final = (
@@ -306,6 +301,4 @@ class WinTAurCase(ConfigObj):
 
 if __name__ == '__main__':
     wtl_file = WinTAurCase('nrel-5mw-rwt', 'aeronoise')
-    # print(wtl_file)
-    # wtl_file._hawc2_noise()
     wtl_file.run()

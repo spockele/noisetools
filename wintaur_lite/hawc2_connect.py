@@ -16,7 +16,6 @@
 # limitations under the License.
 
 from wetb import hawc2
-import pandas as pd
 import numpy as np
 import os
 
