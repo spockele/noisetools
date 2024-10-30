@@ -141,7 +141,6 @@ class WinTAurCase(ConfigObj):
             {'name': 'shear_format', 'values': [int(self['conditions']['shear'][0]), self['conditions']['shear'][1], ],
              'comments': ''},
         ]
-
         aero_noise_params = [
             {'name': 'noise_start_end_time', 'values': self['hawc2_noise']['time'], 'comments': ''},
             {'name': 'noise_deltat', 'values': [self['hawc2_noise']['dt'], ], 'comments': ''},
