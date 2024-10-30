@@ -31,16 +31,16 @@ def broadband_synthesis(amplitude: pd.DataFrame | np.ndarray,
                         window: str | tuple | float = 'hann',
                         overlap: int | np.integer = 2) -> np.ndarray:
     """
-    Synthesis function for the reconstruction of broadband noise signals from an amplitude spectrogram.
+    Synthesis function for the reconstruction of broadband noise signals from an amplitude spectrogram (Pa/Hz).
     Method based on Section 6.1 of [1]_ and Section 4.1 of [2]_.
 
     Parameters
     ----------
     amplitude: pd.DataFrame | np.ndarray
-        2D array representing the amplitude spectrogram of the signal. This spectrogram should have a constant timestep.
-        For pandas DataFrames, the column axis should be the time dimension, and the index axis should be frequency
-        dimension. For a numpy array, the first axis should be the frequency dimension, while the second axis should
-        be the time dimension.
+        2D array representing the amplitude spectrogram of the signal in units Pa/Hz. This spectrogram should have a
+        constant timestep. For pandas DataFrames, the column axis should be the time dimension, and the index axis
+        should be frequency dimension. For a numpy array, the first axis should be the frequency dimension, while the
+        second axis should be the time dimension.
     f, t:  np.ndarray, optional
         1D arrays with the frequency (Hz) and time (s) axes of the signal, respectively. Only required when 'amplitude'
         is a numpy array, or if the pandas DataFrame index and columns are not the frequency and time axes. Will always
