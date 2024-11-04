@@ -20,33 +20,10 @@ import numpy as np
 import os
 
 
-__all__ = ['simulate_hawc2_noise', 'fname_hawc2_noise_psd']
+__all__ = ['simulate_hawc2_noise', ]
 
 
 HAWC2_PATH = os.path.join(os.getenv('APPDATA'), 'HAWC2 32-bit', 'HAWC2MB.exe')
-
-
-def fname_hawc2_noise_psd(model_path: str | os.PathLike,
-                          output_filename: str,
-                          obs: int,) -> str:
-    """
-    Return the file name of a HAWC2 noise PSD file, given the inputs for a HAWC2 noise simulation.
-
-    Parameters
-    ----------
-    model_path: str | os.PathLike
-        Path to the HAWC2 model.
-    output_filename: str
-        The output_filename set in the aero.aero_noise section of the HAWC2 input file.
-    obs: int
-        Observer number to load the output from.
-
-    Returns
-    -------
-    String with the full path to an output file.
-
-    """
-    return os.path.join(model_path, 'res', f'{output_filename}_noise_psd_Obs{str(obs).zfill(3)}.out')
 
 
 def simulate_hawc2_noise(model_path: str | os.PathLike,
