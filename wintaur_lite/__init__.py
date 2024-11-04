@@ -78,7 +78,7 @@ class WinTAurCase(ConfigObj):
         validation = self.validate(validator, preserve_errors=True)
 
         # Check for HAWC2 output files.
-        if (not os.path.exists(fname_hawc2_noise_psd(self.project_path, self.case_name, 1))
+        if (not os.path.exists(h2.fname_hawc2_noise_psd(self.project_path, self.case_name, 1))
                 and not self['hawc2_noise']['run']):
 
             raise FileNotFoundError(f"{self.case_name}, Section hawc2_noise, entry 'run': "
@@ -94,6 +94,7 @@ class WinTAurCase(ConfigObj):
                 raise error
 
             # If the error is a boolean, and it is False, a section entry is missing. Raise a VdtMissingValue.
+            # Extra check for the hawc2_noise section, as this may not be required if hawc2_noise.run == False.
             elif isinstance(error, bool) and not (section[0] == 'hawc2_noise' and not self['hawc2_noise']['run']):
                 if not error:
                     raise VdtMissingValue(f"{self.case_name}, Section {section}, entry '{key}': no value provided.")
@@ -188,7 +189,7 @@ class WinTAurCase(ConfigObj):
 
         # Loop over the existing microphone outputs of the HAWC2 noise output
         obs = 1
-        while os.path.exists(fname_hawc2_noise_psd(self.project_path, self.case_name, obs)):
+        while os.path.exists(h2.fname_hawc2_noise_psd(self.project_path, self.case_name, obs)):
             print(f'\tAuralising noise for observer position {obs}.')
             # Load the noise file.
             h2_noise, h2_info, obs_pos = h2.read_hawc2_noise_psd(self.project_path, self.case_name, obs)
