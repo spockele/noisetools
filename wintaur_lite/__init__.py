@@ -159,7 +159,6 @@ class WinTAurCase(ConfigObj):
                                       'stall_noise': 1,
                                       'tip_noise': 0,
                                       'output_filename': self.case_name,
-                                      'noise_mode': 2,
                                       }
                              )
 
@@ -169,6 +168,7 @@ class WinTAurCase(ConfigObj):
 
         # Take the tower shadow potential section from the HTC file.
         tower_shadow_section = htc.wind.tower_shadow_potential.copy()
+        tower_shadow_method = htc.wind.tower_shadow_method.copy()
         mann_section = htc.wind.mann.copy()
         # Remove the current wind HTC section.
         del htc.wind
@@ -176,15 +176,15 @@ class WinTAurCase(ConfigObj):
         # Redo the wind section with data relevant to current interval.
         htc.add_section(section_name='wind',
                         allow_duplicate=True,
-                        members={'wsp': 0.,
+                        members={'wsp': round(self['hawc2_noise']['ws'], 3),
                                  'density': round(self['conditions']['dens'], 3),
-                                 'tint': 0.,
+                                 'tint': round(self['hawc2_noise']['ti'] / 100., 5),
                                  'horizontal_input': 1,
-                                 'center_pos0': [0., 0., -34.5],
+                                 'center_pos0': [0., 0., -self['hawc2_noise']['hub_height']],
                                  'windfield_rotations': self['hawc2_noise']['wdir'],
                                  'shear_format': [int(self['hawc2_noise']['shear'][0]), self['conditions']['shear'][1]],
                                  'turb_format': 1,
-                                 'tower_shadow_method': 1,
+                                 'tower_shadow_method': tower_shadow_method,
                                  },
                         )
         # Add the tower shadow potential section again.
