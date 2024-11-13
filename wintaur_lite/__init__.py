@@ -136,16 +136,16 @@ class WinTAurCase(ConfigObj):
         ]
         wind_params = [
             {'name': 'density', 'values': [self['conditions']['dens'], ], 'comments': ''},
-            {'name': 'wsp', 'values': [self['conditions']['ws'], ], 'comments': ''},
-            {'name': 'tint', 'values': [self['conditions']['ti'] / 100., ], 'comments': ''},
-            {'name': 'windfield_rotations', 'values': self['conditions']['wdir'], 'comments': ''},
-            {'name': 'shear_format', 'values': [int(self['conditions']['shear'][0]), self['conditions']['shear'][1], ],
+            {'name': 'wsp', 'values': [self['hawc2_noise']['ws'], ], 'comments': ''},
+            {'name': 'tint', 'values': [self['hawc2_noise']['ti'] / 100., ], 'comments': ''},
+            {'name': 'windfield_rotations', 'values': self['hawc2_noise']['wdir'], 'comments': ''},
+            {'name': 'shear_format', 'values': [int(self['hawc2_noise']['shear'][0]), self['conditions']['shear'][1], ],
              'comments': ''},
         ]
         aero_noise_params = [
             {'name': 'noise_start_end_time', 'values': self['hawc2_noise']['time'], 'comments': ''},
             {'name': 'noise_deltat', 'values': [self['hawc2_noise']['dt'], ], 'comments': ''},
-            {'name': 'inflow_turbulence_intensity', 'values': [self['conditions']['ti'], ], 'comments': ''},
+            {'name': 'inflow_turbulence_intensity', 'values': [self['hawc2_noise']['ti'], ], 'comments': ''},
             {'name': 'bldata_filename', 'values': [self['hawc2_noise']['bldata'], ], 'comments': ''},
             {'name': 'surface_roughness', 'values': [self['hawc2_noise']['z0'], ], 'comments': ''},
             {'name': 'turbulent_inflow_noise', 'values': [2, ], 'comments': ''},
@@ -278,9 +278,18 @@ class WinTAurProject:
         """
         Run all WinTAur cases.
         """
-        for case in self.cases:
-            print(f"Running case: '{case.case_name}'")
-            case.run()
+        n_cases = len(self.case_names)
+        print(f"Found {n_cases} {'case' if n_cases == 1 else 'cases'} in the project:")
+        print(*[f'\t{ci}. {case}' for ci, case in enumerate(self.case_names)])
+        run_all = input(f"\nWhich case do you want to run (enter the number, or 'all'): ").lower()
+
+        if run_all == 'all':
+            for case in self.cases:
+                print(f"Running case: '{case.case_name}'")
+                case.run()
+        else:
+            print(f"Running case: '{self.cases[int(run_all)].case_name}'")
+            self.cases[int(run_all)].run()
 
 
 def main():
