@@ -35,6 +35,7 @@ from configobj import ConfigObj, flatten_errors, get_extra_values
 from configobj.validate import Validator, VdtMissingValue
 from noisetools import hawc2 as h2
 import scipy.io as spio
+from wetb import hawc2
 import numpy as np
 import warnings
 import os
@@ -121,58 +122,96 @@ class WinTAurCase(ConfigObj):
     def _hawc2_noise(self) -> None:
         """
         Run the HAWC2 noise simulation for this case.
-
-        Returns
-        -------
-        File paths for the:
-            - Newly generated HTC file for this simulation case
-            - Log file for this simulation case
-            - Directory and file name for the HAWC2 base output files. (without the file extensions)
-
         """
-        # Set up the input dictionaries for the HAWC2 simulation function.
-        simulation_params = [
-            {'name': 'time_stop', 'values': [self['hawc2_noise']['time'][1], ], 'comments': ''},
-        ]
-        wind_params = [
-            {'name': 'density', 'values': [self['conditions']['dens'], ], 'comments': ''},
-            {'name': 'wsp', 'values': [self['hawc2_noise']['ws'], ], 'comments': ''},
-            {'name': 'tint', 'values': [self['hawc2_noise']['ti'] / 100., ], 'comments': ''},
-            {'name': 'windfield_rotations', 'values': self['hawc2_noise']['wdir'], 'comments': ''},
-            {'name': 'shear_format', 'values': [int(self['hawc2_noise']['shear'][0]), self['conditions']['shear'][1], ],
-             'comments': ''},
-        ]
-        aero_noise_params = [
-            {'name': 'noise_start_end_time', 'values': self['hawc2_noise']['time'], 'comments': ''},
-            {'name': 'noise_deltat', 'values': [self['hawc2_noise']['dt'], ], 'comments': ''},
-            {'name': 'inflow_turbulence_intensity', 'values': [self['hawc2_noise']['ti'], ], 'comments': ''},
-            {'name': 'bldata_filename', 'values': [self['hawc2_noise']['bldata'], ], 'comments': ''},
-            {'name': 'surface_roughness', 'values': [self['hawc2_noise']['z0'], ], 'comments': ''},
-            {'name': 'turbulent_inflow_noise', 'values': [2, ], 'comments': ''},
-            {'name': 'turbulent_inflow_thickness_correction', 'values': [1, ], 'comments': ''},
-            {'name': 'trailing_edge_noise', 'values': [5, ], 'comments': ''},
-            {'name': 'stall_noise', 'values': [1, ], 'comments': ''},
-            {'name': 'tip_noise', 'values': [0, ], 'comments': ''},
-        ]
-        output_params = [
-            {'type': 'general', 'name': 'time', 'args': [], 'comments': ''},
-            {'type': 'wind', 'name': 'free_wind', 'args': [1, 0, 0, -self['hawc2_noise']['hub_height'], ],
-             'comments': ''},
-            {'type': 'aero', 'name': 'omega', 'args': [], 'comments': ''},
-            {'type': 'aero', 'name': 'torque', 'args': [], 'comments': ''},
-            {'type': 'aero', 'name': 'power', 'args': [], 'comments': ''},
-            {'type': 'aero', 'name': 'thrust', 'args': [], 'comments': ''},
-            {'type': 'aero', 'name': 'lambda', 'args': [], 'comments': ''},
-        ]
+        # Set the paths of the HAWC2 model and htc file.
+        model_path: str = os.path.abspath(self.project_path)
+        htc_path: str = os.path.join(model_path, self['hawc2_noise']['base_htc'])
+        # Load the htc file.
+        htc = hawc2.HTCFile(filename=htc_path, modelpath=model_path)
 
-        # Create the list of observer points for HAWC2.
-        xyz_observers = []
-        for observer in self['observers'].values():
-            xyz_observers.append(observer['pos'])
+        # Remove the simulation section of the htc file.
+        del htc.simulation
+        # Add the simulation section.
+        htc.add_section(section_name='simulation',
+                        members={'time_stop': self['hawc2_noise']['time'][1],
+                                 'solvertype': 1,
+                                 'on_no_convergence': 'continue',
+                                 'logfile': f'./log/{self.case_name}.log',
+                                 }
+                        )
+        htc.simulation.add_section(section_name='newmark',
+                                   members={'deltat': self['hawc2_noise']['simulation_dt']}
+                                   )
+        # Add the base aeronoise section.
+        htc.aero.add_section(section_name='aero_noise',
+                             allow_duplicate=True,
+                             members={'noise_start_end_time': self['hawc2_noise']['time'],
+                                      'noise_deltat': self['hawc2_noise']['noise_dt'],
+                                      'atmospheric_pressure': round(self['conditions']['pres'], 3),
+                                      'temperature': round(self['conditions']['temp'], 3),
+                                      'octave_bandwidth': 3,
+                                      'bldata_filename': './data/ntk500_bldata_xf.dat_Ncrit3',
+                                      'turbulent_inflow_noise': 2,
+                                      'turbulent_inflow_thickness_correction': 1,
+                                      'inflow_turbulence_intensity': round(self['hawc2_noise']['ti'], 3),
+                                      'surface_roughness': 1.00,
+                                      'trailing_edge_noise': 5,
+                                      'stall_noise': 1,
+                                      'tip_noise': 0,
+                                      'output_filename': self.case_name,
+                                      'noise_mode': 2,
+                                      }
+                             )
 
-        # Run the HAWC2 simulation.
-        simulate_hawc2_noise(self.project_path, self['hawc2_noise']['base_htc'], self.case_name,
-                             simulation_params, wind_params, output_params, aero_noise_params, xyz_observers)
+        # Add the noise observation points to the htc file.
+        [htc.aero.aero_noise.add_line('xyz_observer', observer['pos'], comments='')
+         for observer in self['observers'].values()]
+
+        # Take the tower shadow potential section from the HTC file.
+        tower_shadow_section = htc.wind.tower_shadow_potential.copy()
+        mann_section = htc.wind.mann.copy()
+        # Remove the current wind HTC section.
+        del htc.wind
+
+        # Redo the wind section with data relevant to current interval.
+        htc.add_section(section_name='wind',
+                        allow_duplicate=True,
+                        members={'wsp': 0.,
+                                 'density': round(self['conditions']['dens'], 3),
+                                 'tint': 0.,
+                                 'horizontal_input': 1,
+                                 'center_pos0': [0., 0., -34.5],
+                                 'windfield_rotations': self['hawc2_noise']['wdir'],
+                                 'shear_format': [int(self['hawc2_noise']['shear'][0]), self['conditions']['shear'][1]],
+                                 'turb_format': 1,
+                                 'tower_shadow_method': 1,
+                                 },
+                        )
+        # Add the tower shadow potential section again.
+        htc.wind.add_section(section_name='tower_shadow_potential',
+                             section=tower_shadow_section
+                             )
+        # Add the mann turbulence section again.
+        htc.wind.add_section(section_name='mann',
+                             section=mann_section
+                             )
+
+        # Create a new output section.
+        del htc.output
+        htc.add_section(section_name='output', )
+        # Change the name of the output files.
+        htc.output.filename = f'./res/{self.case_name}'
+        htc.output.add_sensor('general', 'time')
+        htc.output.add_sensor('aero', 'omega', [])
+        htc.output.add_sensor('aero', 'torque', [])
+        htc.output.add_sensor('aero', 'power', [])
+        htc.output.add_sensor('aero', 'thrust', [])
+        htc.output.add_sensor('aero', 'lambda', [])
+
+        htc_outpath = os.path.join(model_path, 'htc', f'{self.case_name}.htc')
+        htc.save(htc_outpath)
+
+        simulate_hawc2_noise(model_path, htc.filename, self.case_name, )
 
     def run(self) -> None:
         """
