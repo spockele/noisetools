@@ -21,6 +21,8 @@ import os
 
 __all__ = ['simulate_hawc2_noise', ]
 
+HAWC2_PATH = os.path.join(os.getenv('APPDATA'), 'HAWC2 32-bit', 'HAWC2MB.exe')
+
 
 def simulate_hawc2_noise(model_path: str | os.PathLike,
                          htc_filename: str | os.PathLike,
