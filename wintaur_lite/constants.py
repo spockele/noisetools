@@ -55,5 +55,6 @@ sigma_e_dict = {
     'dirt_roadside': 500.,
     'dirt': 5e3,
     'asphalt': 10e3,
-    'concrete': 50e3
+    'concrete': 50e3,
+    'plywood': 100e3,
     }
