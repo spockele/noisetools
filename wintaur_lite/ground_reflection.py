@@ -35,6 +35,7 @@ __all__ = ['gnd_reflection', ]
 
 
 def spherical_wave_correction(num_distance: int | float | complex | np.number | np.ndarray,
+                              filter: bool = True,
                               ) -> complex | np.complexfloating | np.ndarray:
     """
     Determines the spherical wave correction factor of ground reflection (Eq. 3.18 in [1]_).
@@ -53,7 +54,10 @@ def spherical_wave_correction(num_distance: int | float | complex | np.number | 
     fsph = np.zeros(num_distance.shape, dtype=complex)
     # Apply a filter to the numerical distance w, since |w| > 25 results in NaN values from the error function.
     #   The spherical wave correction for these large values of w converge to 0.
-    fltr = np.abs(num_distance) <= 25
+    # fltr = np.abs(num_distance) <= 26.5 if filter else np.ones(num_distance.shape, dtype=bool)
+    fltr_1 = np.real(num_distance) ** 2 - np.imag(num_distance) ** 2 <= 26.5 ** 2 if filter else np.ones(num_distance.shape, dtype=bool)
+    fltr_2 = np.imag(num_distance) ** 2 - np.real(num_distance) ** 2 <= 26.5 ** 2 if filter else np.ones(num_distance.shape, dtype=bool)
+    fltr = np.logical_and(fltr_1, fltr_2)
     # Splitting the equation over two lines to isolate the error function in any problems.
     fsph[fltr] = 1j * num_distance[fltr] * np.sqrt(np.pi) * np.exp(-num_distance[fltr] ** 2)
     fsph[fltr] = 1 + fsph[fltr] * sps.erfc(-1j * num_distance[fltr])
