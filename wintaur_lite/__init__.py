@@ -319,8 +319,8 @@ class WinTAurProject:
         """
         n_cases = len(self.case_names)
         print(f"Found {n_cases} {'case' if n_cases == 1 else 'cases'} in the project:")
-        print(*[f'\t{ci}. {case}' for ci, case in enumerate(self.case_names)])
-        run_all = input(f"\nWhich case do you want to run (enter the number, or 'all'): ").lower()
+        print(*[f'\t{ci}. {case}\n' for ci, case in enumerate(self.case_names)])
+        run_all = input(f"Which case do you want to run (enter the number, or 'all'): ").lower()
 
         if run_all == 'all':
             for case in self.cases:
