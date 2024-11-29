@@ -1,0 +1,375 @@
+  begin simulation;
+    time_stop	577.3;
+    solvertype	1;
+    on_no_convergence	continue;
+    begin newmark;
+      deltat	0.01;
+    end newmark;
+    logfile	./log/15_interval1_n3.log;
+  end simulation;
+  begin new_htc_structure;
+;
+    begin main_body;
+      name	tower;
+      type	timoschenko;
+      nbodies	1;
+      node_distribution	c2_def;
+      damping_posdef	0.0004 0.0004 0.0008 0.0003 0.0003 0.0008;
+      concentrated_mass	9 0 0.51 0.06 13975.6 15045 336 14709;
+      begin timoschenko_input;
+        filename	./data/hawc2_st.mhh;
+        set	4 1;	set subset   1=flexible, 2=stiff
+      end timoschenko_input;
+      begin c2_def;	Definition of centerline (main_body coordinates)
+        nsec	9;
+        sec	1 0 0 0 0;	x,y,z,twist
+        sec	2 0 0 -0.6 0;
+        sec	3 0 0 -4.47 0;
+        sec	4 0 0 -8.27 0;
+        sec	5 0 0 -15.92 0;
+        sec	6 0 0 -23.57 0;
+        sec	7 0 0 -29.27 0;
+        sec	8 0 0 -34.4 0;	Tower top flange
+        sec	9 0 0 -35.5 0;
+      end c2_def;
+    end main_body;
+;
+    begin main_body;
+      name	shaft;
+      type	timoschenko;
+      nbodies	1;
+      node_distribution	c2_def;
+      damping_posdef	0.0002 0.0002 0.0004 0.0002 0.0002 0.0008;
+      concentrated_mass	1 0 0 0 0 0 0 52081.6;
+      begin timoschenko_input;
+        filename	./data/hawc2_st.mhh;
+        set	3 1;	set subset   1=flexible,2=stiff
+      end timoschenko_input;
+      begin c2_def;	Definition of centerline (main_body coordinates)
+        nsec	7;
+        sec	1 0 0 0 0;	Tower top
+        sec	2 0 0 1.033 0;	Gearbox position
+        sec	3 0 0 1.957 0;	Main bearing
+        sec	4 0 0 2.138 0;	SG
+        sec	5 0 0 2.298 0;	Shaft flange
+        sec	6 0 0 2.398 0;	Hub flange
+        sec	7 0 0 2.9 0;	Rotor centre
+      end c2_def;
+    end main_body;
+;
+    begin main_body;
+      name	hub1;
+      type	timoschenko;
+      nbodies	1;
+      node_distribution	c2_def;
+      damping_posdef	0.0001 0.0001 0.0001 0.0001 0.0001 0.0001;
+      begin timoschenko_input;
+        filename	./data/hawc2_st.mhh;
+        set	2 1;
+      end timoschenko_input;
+      begin c2_def;	Definition of centerline  (main_body  coordinates)
+        nsec	3;
+        sec	1 0 0 0 0;	x,y,z,twist
+        sec	2 0 0 1 0;
+        sec	3 0 0 1.5 0;
+      end c2_def;
+    end main_body;
+;
+    begin main_body;
+      name	hub2;
+      copy_main_body	hub1;
+    end main_body;
+;
+    begin main_body;
+      name	hub3;
+      copy_main_body	hub1;
+    end main_body;
+;
+    begin main_body;
+      name	blade1;
+      type	timoschenko;
+      nbodies	1;
+      node_distribution	c2_def;
+      damping_posdef	0.00015 0.00024 0.0002 0.00015 0.00022 0.00012;
+      begin timoschenko_input;
+        filename	./data/hawc2_st.mhh;
+        set	1 1;	set subset
+      end timoschenko_input;
+      begin c2_def;	Definition of centerline (main_body coordinates)
+        nsec	22;
+        sec	1 0 0 0 -9;
+        sec	2 0 0 0.58 -9;
+        sec	3 0 0 0.8 -9;
+        sec	4 -0.13 0.035 2 -15;
+        sec	5 -0.233 0.085 3 -20;
+        sec	6 -0.23 0.067 4 -16.3;
+        sec	7 -0.225 0.052 5 -13;
+        sec	8 -0.219 0.039 6 -10.05;
+        sec	9 -0.211 0.028 7 -7.45;
+        sec	10 -0.203 0.021 8 -5.85;
+        sec	11 -0.193 0.016 9 -4.85;
+        sec	12 -0.184 0.013 10 -4;
+        sec	13 -0.174 0.01 11 -3.15;
+        sec	14 -0.164 0.007 12 -2.6;
+        sec	15 -0.154 0.005 13 -2.02;
+        sec	16 -0.143 0.003 14 -1.38;
+        sec	17 -0.132 0.002 15 -0.77;
+        sec	18 -0.121 0.001 16 -0.33;
+        sec	19 -0.106 0 17 -0.14;
+        sec	20 -0.082 0 18 -0.05;
+        sec	21 -0.063 0 18.5 -0.02;
+        sec	22 0 0 19.04 -5.9;
+      end c2_def;
+    end main_body;
+;
+    begin main_body;
+      name	blade2;
+      copy_main_body	blade1;
+    end main_body;
+;
+    begin main_body;
+      name	blade3;
+      copy_main_body	blade1;
+    end main_body;
+;-----------------------------------------------------------------
+    begin orientation;
+      begin base;
+        body	tower;
+        inipos	0 0 0;	initial position of node 1
+        body_eulerang	0 0 0;
+      end base;
+;
+      begin relative;
+        body1	tower last;
+        body2	shaft 1;
+        body2_eulerang	90 0 0;
+        body2_eulerang	4 0 0;	4 deg tilt
+        body2_ini_rotvec_d1	0 0 -1 3;	body initial rotation velocity x,y,z,angle velocity[rad/s]  (body 2 coordinates)
+      end relative;
+;
+      begin relative;
+        body1	shaft last;
+        body2	hub1 1;
+        body2_eulerang	-90 0 0;
+      end relative;
+;
+      begin relative;
+        body1	shaft last;
+        body2	hub2 1;
+        body2_eulerang	-90 0 0;
+        body2_eulerang	0 -120 0;
+      end relative;
+;
+      begin relative;
+        body1	shaft last;
+        body2	hub3 1;
+        body2_eulerang	-90 0 0;
+        body2_eulerang	0 120 0;
+      end relative;
+;
+      begin relative;
+        body1	hub1 last;
+        body2	blade1 1;
+        body2_eulerang	0 0 0.45;
+      end relative;
+;
+      begin relative;
+        body1	hub2 last;
+        body2	blade2 1;
+        body2_eulerang	0 0 0.45;
+      end relative;
+;
+      begin relative;
+        body1	hub3 last;
+        body2	blade3 1;
+        body2_eulerang	0 0 0.45;
+      end relative;
+    end orientation;
+;-----------------------------------------------------------------
+    begin constraint;
+      begin fix0;	fixed to ground in translation and rotation of node 1
+        body	tower;
+      end fix0;
+;
+      begin bearing1;	free bearing
+        name	shaft_rot;
+        body1	tower last;
+        body2	shaft 1;
+        bearing_vector	2 0 0 -1;	x=coo (0=global,1=body1,2=body2) vector in body2 coordinates where the free rotation is present
+      end bearing1;
+;
+      begin fix1;
+        body1	shaft last;
+        body2	hub1 1;
+      end fix1;
+;
+      begin fix1;
+        body1	shaft last;
+        body2	hub2 1;
+      end fix1;
+;
+      begin fix1;
+        body1	shaft last;
+        body2	hub3 1;
+      end fix1;
+;
+      begin bearing2;	forced bearing
+        name	pitch1;
+        body1	hub1 last;
+        body2	blade1 1;
+        bearing_vector	2 0 0 -1;	x=coo (0=global,1=body1,2=body2) vector in body2 coordinates where the free rotation is present
+      end bearing2;
+;
+      begin bearing2;	forced bearing
+        name	pitch2;
+        body1	hub2 last;
+        body2	blade2 1;
+        bearing_vector	2 0 0 -1;	x=coo (0=global,1=body1,2=body2) vector in body2 coordinates where the free rotation is present
+      end bearing2;
+;
+      begin bearing2;	forced bearing
+        name	pitch3;
+        body1	hub3 last;
+        body2	blade3 1;
+        bearing_vector	2 0 0 -1;	x=coo (0=global,1=body1,2=body2) vector in body2 coordinates where the free rotation is present
+      end bearing2;
+    end constraint;
+;
+  end new_htc_structure;
+;
+;
+  begin wind;
+    wsp	0.0;
+    density	1.2535;
+    tint	0.0;
+    horizontal_input	1;
+    center_pos0	0.0 0.0 -34.5;
+    windfield_rotations	0.0 0.0 0.0;
+    shear_format	1 1;
+    turb_format	0;
+    tower_shadow_method	1;
+    begin tower_shadow_potential;
+      tower_offset	0;
+      nsec	2;
+      radius	0 2.4;
+      radius	-35 1.69;
+    end tower_shadow_potential;
+;
+    met_mast_wind	./wind/15_interval1.wind;
+    begin met_mast_wind;
+      components	3;
+      nlevels	7;
+      deltat	0.028571;
+      level	1 57;
+      level	2 54;
+      level	3 45;
+      level	4 36;
+      level	5 34.5;
+      level	6 27;
+      level	7 18;
+    end met_mast_wind;
+  end wind;
+  begin aero;
+    nblades	3;
+    hub_vec	shaft -3;
+    link	1 mbdy_c2_def blade1;
+    link	2 mbdy_c2_def blade2;
+    link	3 mbdy_c2_def blade3;	
+;
+    ae_filename	./data/hawc2_ae.mhh;
+    pc_filename	./data/hawc2_pc.mh1;	
+;
+    induction_method	1;	0=none, 1=normal
+    aerocalc_method	1;	0=ingen aerodynamic, 1=med aerodynamic
+    aerosections	30;
+    ae_sets	2 2 2;
+    tiploss_method	1;	0=none, 1=prandtl
+    dynstall_method	2;	0=none, 1=stig �ye method,2=mhh method
+    begin aero_noise;
+      noise_start_end_time	0 577.3;
+      noise_deltat	0.05;
+      atmospheric_pressure	102208.4;
+      temperature	11.0;
+      octave_bandwidth	3;
+      bldata_filename	./data/ntk500_bldata_xf.dat_Ncrit3;
+      turbulent_inflow_noise	2;
+      turbulent_inflow_thickness_correction	1;
+      inflow_turbulence_intensity	25.6;
+      surface_roughness	1.0;
+      trailing_edge_noise	5;
+      stall_noise	1;
+      tip_noise	0;
+      output_filename	15_interval1;
+      xyz_observer	-43.574272 -11.238045 -0.05;
+      xyz_observer	-22.864487 -38.758278 -0.05;
+      xyz_observer	11.238504 -43.573734 -0.05;
+      xyz_observer	38.75782 -22.865028 -0.05;
+      xyz_observer	43.562359 1.467505 -0.05;
+      xyz_observer	22.864487 38.758278 -0.05;
+      xyz_observer	-11.238504 43.573734 -0.05;
+      xyz_observer	-38.75782 22.865028 -0.05;
+      noise_mode	3;
+    end aero_noise;
+  end aero;
+;
+;
+; begin aerodrag ;
+; 	begin aerodrag_element ;
+; 		mbdy_name tower;
+; 		aerodrag_sections uniform 9 ;
+; 		nsec 2 ;
+; 		sec 0.0 0.6 2.4  ;  tower bottom
+; 		sec 1.0 0.6 1.69 ;  tower top
+; 	end aerodrag_element;
+; end aerodrag;
+;
+;
+  begin dll;
+    begin hawc_dll;
+      filename	./dll/generator.dll;
+      dll_subroutine	generator_slip;
+      arraysizes	15 2;
+      deltat	0.01;	Time between calls to the DLL's should be the same as the solver sample frequency
+;
+      begin output;
+        general time;	simulated time
+        constraint bearing1	shaft_rot 1;	rotation speed of generator [rad/s]
+        general step	9 0 1;	0=disconnected,1=connected or when s increase beyond zero
+        general constant	500;	Nominal electrical power, input in [kW]
+        general constant	1500;	Synchronous generator speed, input in [rpm]
+        general constant	1513;	Nominal rotational speed, input in [rpm]
+        general constant	0.05;	Time constant for normal operation, input in [sec]
+        general constant	1.5;	Time for softstarter to work at cutin, current hence torque limiter, input in
+        general constant	1.4;	Torque ratio M/M_n limitation for softstarter at cut-in, input in [-]
+        general constant	2;	Torque ratio M/M_n limitation at normal production. Pull-out torque [-]
+        general constant	0.07;	Power loss/Pnom at slip/slip_n=0.0 [-]
+        general constant	0.07;	Power loss/Pnom at slip/slip_n=0.5
+        general constant	0.07;	Power loss/Pnom at slip/slip_n=1.0
+        general constant	55.35;	Gearbox exchange ratio
+      end output;	
+;
+      begin actions;
+        mbdy	moment_int shaft 1 -3 shaft tower 9;	Generator torque added on shaft node 1 and reaction at tower top
+      end actions;
+;
+    end hawc_dll;
+  end dll;
+;
+;
+  begin output;
+    filename	./res/15_interval1;
+    general time;
+    aero omega;
+    aero torque;
+    aero power;
+    aero thrust;
+    aero lambda;
+    wind free_wind	1 0 0 57;
+    wind free_wind	1 0 0 54;
+    wind free_wind	1 0 0 45;
+    wind free_wind	1 0 0 36;
+    wind free_wind	1 0 0 34.5;
+    wind free_wind	1 0 0 27;
+    wind free_wind	1 0 0 18;
+  end output;
+exit;

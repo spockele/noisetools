@@ -149,4 +149,9 @@ verification/sound_reconstruction_data
 
 # Excluding HAWC2 model folders
 nrel-5mw-rwt/
-ntk500-41/
+ntk500-41/data/
+ntk500-41/dll/
+ntk500-41/log/
+ntk500-41/res/
+ntk500-41/timing/
+ntk500-41/wav/
