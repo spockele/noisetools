@@ -160,3 +160,4 @@ ntk500-41/turb/
 validation/NTK_15Oct2015/
 validation/NTK_23Oct2015/
 validation/read_ntk_data.py
+validation/processed_data/
