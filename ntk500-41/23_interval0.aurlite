@@ -1,0 +1,8 @@
+[conditions]
+temp = 12.220495
+pres = 101799.875
+dens = 1.2429574
+grnd = plywood
+humi = 75.66
+[reconstruction]
+overlap = 3
