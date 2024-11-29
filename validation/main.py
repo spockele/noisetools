@@ -359,7 +359,7 @@ def plot_noise():
                 # ==================================================================================================================
                 # Measured Noise
                 # ==================================================================================================================
-                fs_wav, sig_in = spio.wavfile.read(f'processed_data/{dte}_interval{interval}_mic{mic}.wav')
+                fs_wav, sig_in = spio.wavfile.read(f'validation/processed_data/{dte}_interval{interval}_mic{mic}.wav')
                 nbase = int(dt_h2 * fs_wav)
                 fft = spsig.ShortTimeFFT.from_window('hann', fs_wav, nperseg=2 * nbase, noverlap=nbase,
                                                      fft_mode='onesided2X', scale_to='psd')
@@ -396,7 +396,7 @@ def plot_noise():
 
                 cbar = plt.colorbar(cmesh, cax=cax)
                 cbar.set_label('SPL (dB/Hz)')
-                plt.savefig(f'plots/{dte}_interval{interval}_mic{mic}_hawc2.png', dpi=600)
+                plt.savefig(f'validation/plots/{dte}_interval{interval}_mic{mic}_hawc2.png', dpi=600)
                 plt.close()
 
                 fig = plt.figure('Measured', figsize=(19*cm, 7*cm))
@@ -416,7 +416,7 @@ def plot_noise():
                 cbar = plt.colorbar(cmesh, cax=cax)
                 cbar.set_label('SPL (dB/Hz)')
 
-                plt.savefig(f'plots/{dte}_interval{interval}_mic{mic}_measured.png', dpi=600)
+                plt.savefig(f'validation/plots/{dte}_interval{interval}_mic{mic}_measured.png', dpi=600)
                 plt.close()
                 # plt.show()
 
