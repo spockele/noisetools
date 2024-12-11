@@ -126,11 +126,17 @@ class WinTAurCase(ConfigObj):
         # Set the paths of the HAWC2 model and htc file.
         model_path: str = os.path.abspath(self.project_path)
         htc_path: str = os.path.join(model_path, self['hawc2_noise']['base_htc'])
-        # Load the htc file.
-        htc = hawc2.HTCFile(filename=htc_path, modelpath=model_path)
+        htc_outpath = os.path.join(model_path, 'htc', f'{self.case_name}.htc')
+        # Load the base htc file.
+        base_htc = hawc2.HTCFile(filename=htc_path, modelpath=model_path)
+        # Create the new htc file
+        htc = hawc2.HTCFile(filename=htc_outpath, modelpath=model_path)
 
-        # Remove the simulation section of the htc file.
+        # Remove the sections of the htc file.
         del htc.simulation
+        del htc.wind
+        del htc.output
+
         # Add the simulation section.
         htc.add_section(section_name='simulation',
                         members={'time_stop': self['hawc2_noise']['time'][1],
@@ -142,6 +148,60 @@ class WinTAurCase(ConfigObj):
         htc.simulation.add_section(section_name='newmark',
                                    members={'deltat': self['hawc2_noise']['simulation_dt']}
                                    )
+
+        # Add the turbine structure definition.
+        htc.add_section(section_name=base_htc.new_htc_structure.section_name,
+                        section=base_htc.new_htc_structure.copy())
+
+        # Determine the methods used in the wind section.
+        turb_method = base_htc.wind.turb_format.values[0]
+        tower_shadow_method = base_htc.wind.tower_shadow_method.values[0]
+        # Redo the wind section with data relevant to current interval.
+        htc.add_section(section_name='wind',
+                        allow_duplicate=True,
+                        members={'wsp': round(self['hawc2_noise']['ws'], 3),
+                                 'density': round(self['conditions']['dens'], 3),
+                                 'tint': round(self['hawc2_noise']['ti'] / 100., 5),
+                                 'horizontal_input': 1,
+                                 'center_pos0': [0., 0., -self['hawc2_noise']['hub_height']],
+                                 'windfield_rotations': self['hawc2_noise']['wdir'],
+                                 'shear_format': [int(self['hawc2_noise']['shear'][0]),
+                                                  self['hawc2_noise']['shear'][1]
+                                                  ],
+                                 'turb_format': turb_method,
+                                 'tower_shadow_method': tower_shadow_method,
+                                 },
+                        )
+
+        # Add the tower shadow potential section again.
+        # This is based on the tower_shadow_method variable in the base htc file.
+        if int(tower_shadow_method) == 1:
+            htc.wind.add_section(section_name='tower_shadow_potential',
+                                 section=base_htc.wind.tower_shadow_potential.copy()
+                                 )
+        elif int(tower_shadow_method) == 2:
+            htc.wind.add_section(section_name='tower_shadow_jet',
+                                 section=base_htc.wind.tower_shadow_jet.copy()
+                                 )
+        elif int(tower_shadow_method) == 3:
+            htc.wind.add_section(section_name='tower_shadow_potential_2',
+                                 section=base_htc.wind.tower_shadow_potential_2.copy()
+                                 )
+
+        if int(turb_method) == 1:
+            # Add the mann turbulence section again.
+            htc.wind.add_section(section_name='mann',
+                                 section=base_htc.wind.mann.copy()
+                                 )
+        elif int(turb_method) == 2:
+            # Add the flex turbulence section again.
+            htc.wind.add_section(section_name='flex',
+                                 section=base_htc.wind.flex.copy()
+                                 )
+
+        # Add the aero section.
+        htc.add_section(section_name='aero',
+                        section=base_htc.aero.copy())
         # Add the base aeronoise section.
         htc.aero.add_section(section_name='aero_noise',
                              allow_duplicate=True,
@@ -150,7 +210,7 @@ class WinTAurCase(ConfigObj):
                                       'atmospheric_pressure': round(self['conditions']['pres'], 3),
                                       'temperature': round(self['conditions']['temp'], 3),
                                       'octave_bandwidth': 3,
-                                      'bldata_filename': './data/ntk500_bldata_xf.dat_Ncrit3',
+                                      'bldata_filename': self['hawc2_noise']['bldata'],
                                       'turbulent_inflow_noise': 2,
                                       'turbulent_inflow_thickness_correction': 1,
                                       'inflow_turbulence_intensity': round(self['hawc2_noise']['ti'], 3),
@@ -166,38 +226,10 @@ class WinTAurCase(ConfigObj):
         [htc.aero.aero_noise.add_line('xyz_observer', observer['pos'], comments='')
          for observer in self['observers'].values()]
 
-        # Take the tower shadow potential section from the HTC file.
-        tower_shadow_section = htc.wind.tower_shadow_potential.copy()
-        tower_shadow_method = htc.wind.tower_shadow_method.copy()
-        mann_section = htc.wind.mann.copy()
-        # Remove the current wind HTC section.
-        del htc.wind
-
-        # Redo the wind section with data relevant to current interval.
-        htc.add_section(section_name='wind',
-                        allow_duplicate=True,
-                        members={'wsp': round(self['hawc2_noise']['ws'], 3),
-                                 'density': round(self['conditions']['dens'], 3),
-                                 'tint': round(self['hawc2_noise']['ti'] / 100., 5),
-                                 'horizontal_input': 1,
-                                 'center_pos0': [0., 0., -self['hawc2_noise']['hub_height']],
-                                 'windfield_rotations': self['hawc2_noise']['wdir'],
-                                 'shear_format': [int(self['hawc2_noise']['shear'][0]), self['conditions']['shear'][1]],
-                                 'turb_format': 1,
-                                 'tower_shadow_method': tower_shadow_method,
-                                 },
-                        )
-        # Add the tower shadow potential section again.
-        htc.wind.add_section(section_name='tower_shadow_potential',
-                             section=tower_shadow_section
-                             )
-        # Add the mann turbulence section again.
-        htc.wind.add_section(section_name='mann',
-                             section=mann_section
-                             )
+        # Add the dll section
+        htc.add_section(section_name='dll', section=base_htc.dll.copy())
 
         # Create a new output section.
-        del htc.output
         htc.add_section(section_name='output', )
         # Change the name of the output files.
         htc.output.filename = f'./res/{self.case_name}'
@@ -208,9 +240,9 @@ class WinTAurCase(ConfigObj):
         htc.output.add_sensor('aero', 'thrust', [])
         htc.output.add_sensor('aero', 'lambda', [])
 
-        htc_outpath = os.path.join(model_path, 'htc', f'{self.case_name}.htc')
+        # Save the htc file
         htc.save(htc_outpath)
-
+        # Run HAWC2 simulation
         simulate_hawc2_noise(model_path, htc.filename, self.case_name, )
 
     def run(self) -> None:
