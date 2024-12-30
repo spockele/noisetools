@@ -230,7 +230,7 @@ def ntk_data_prep() -> None:
                 # Put these coordinates (rounded to 6 decimals) in the HTC file.
                 htc.aero.aero_noise.add_line(name='xyz_observer', values=[round(float(x), 6), round(float(-y), 6), z])
 
-            htc.add_section(section_name='dll', section=base_htc.dll)
+            htc.add_section(section_name='dll', section=base_htc.dll.copy())
 
             # Create a new output section.
             htc.add_section(section_name='output', )
@@ -330,10 +330,10 @@ def ntk_data_prep() -> None:
                 # Extract the signal and convert to 32-bit floats.
                 sig = mic_df.loc[:, mic].to_numpy().astype(np.float32)
                 # Save the signal to a wav file.
-                spio.wavfile.write(f'validation/processed_data/{dte}_interval{ii}_mic{mic}.wav', mic_fs[dte], sig)
+                spio.wavfile.write(f'validation/processed_data/rec_wav/{dte}_interval{ii}_mic{mic}.wav', mic_fs[dte], sig)
 
                 # Load the wav file and check if it matches the original data.
-                _, sig_in = spio.wavfile.read(f'validation/processed_data/{dte}_interval{ii}_mic{mic}.wav')
+                _, sig_in = spio.wavfile.read(f'validation/processed_data/rec_wav/{dte}_interval{ii}_mic{mic}.wav')
                 print(f'\t - Mic. {mic}: WAV equal to data = {np.all(np.isclose(sig, sig_in))}')
 
 
@@ -359,7 +359,7 @@ def plot_noise():
                 # ==================================================================================================================
                 # Measured Noise
                 # ==================================================================================================================
-                fs_wav, sig_in = spio.wavfile.read(f'validation/processed_data/{dte}_interval{interval}_mic{mic}.wav')
+                fs_wav, sig_in = spio.wavfile.read(f'validation/processed_data/rec_wav/{dte}_interval{interval}_mic{mic}.wav')
                 nbase = int(dt_h2 * fs_wav)
                 fft = spsig.ShortTimeFFT.from_window('hann', fs_wav, nperseg=2 * nbase, noverlap=nbase,
                                                      fft_mode='onesided2X', scale_to='psd')
@@ -426,23 +426,87 @@ def plot_noise():
 def run_sqat() -> None:
     """
     Run the SQAT analysis of the validation simulations.
+
+    References
+    ----------
+    .. [1] H. Fastl and E. Zwicker, Psychoacoustics: facts and models, 3rd ed. in Springer series in information
+        sciences, no. 22. Berlin , Germany; New York, NY, USA: Springer, 2007.
     """
+    # Start the MATLAB engine.
     pysqat = ps.PySQAT()
-    dte, ii = input('Enter date and interval (separated by space): ').split(' ')
-    for wavfilename in [fname for fname in os.listdir('validation/processed_data/') if fname.endswith('.wav')]:
-        if f'{dte}_interval{ii}' in wavfilename:
-            fpath = os.path.abspath(f'validation/processed_data/{wavfilename}')
-            print(fpath)
-            sqat_out = pysqat.psychoacoustic_annoyance_zwicker1999(fpath)
-            sqat_df = pysqat.extract_instantaneous_sqms(sqat_out)
-            sqat_df.to_csv(f'validation/processed_data/rec_sqat/{wavfilename.replace(".wav", ".csv")}')
 
-            fpath = os.path.abspath(f'ntk500-41/wav/{wavfilename.replace("mic", "obs")}')
-            print(fpath)
-            sqat_out = pysqat.psychoacoustic_annoyance_zwicker1999(fpath)
-            sqat_df = pysqat.extract_instantaneous_sqms(sqat_out)
-            sqat_df.to_csv(f'validation/processed_data/sim_sqat/{wavfilename.replace(".wav", ".csv")}')
+    # Set the chunk and overlap length in seconds.
+    t_sqat = 30
+    t_overlap = 3
 
+    # Select recorded or simulated wav files.
+    select = int(input('All (0), Rec (1), Sim (2): '))
+    # Select date (from NTK recordings)
+    dte = int(input('Enter date (15, 23): '))
+
+    # Loop over the interval indices.
+    for interval in {15: (0, 1), 23: (0, 1, 2)}[dte]:
+        # Loop over the microphone numbers
+        for mic in range(1, 8 + 1):
+            # Set the filename for the wav file.
+            wav_fname = f'{dte}_interval{interval}_mic{mic}.wav'
+
+            # Depending on the selection, set the path to the wav file and output csv file.
+            if select in (0, 1):
+                wav_fpath = os.path.abspath(f'validation/processed_data/rec_wav/{wav_fname}')
+                csv_fpath = os.path.abspath(f'validation/processed_data/rec_sqat/'
+                                           f'{wav_fname.replace(".wav", ".csv")}')
+            elif select in (0, 2):
+                wav_fpath = os.path.abspath(f'ntk500-41/wav/{wav_fname.replace("mic", "obs")}')
+                csv_fpath = os.path.abspath(f'validation/processed_data/sim_sqat/'
+                                           f'{wav_fname.replace(".wav", ".csv")}')
+            else:
+                return
+
+            # Print to give feedback.
+            print(wav_fname)
+
+            # Set the filepath for the chunks' temporary wav file.
+            temp_fpath = wav_fpath.replace('.wav', '_temp.wav')
+            # Create a list to collect chunk outputs.
+            df_collect: list[pd.DataFrame] = []
+            # Obtain the interval wav file.
+            fs_wav, wav = spio.wavfile.read(wav_fpath)
+            # Determine the time duration of the file (in seconds)
+            t_wav = wav.size / fs_wav
+
+            # Loop over the chunks (by checking if a new chunk would pass the wav file length).
+            si = 0
+            while fs_wav * (si * t_sqat + t_overlap) < wav.size:
+                # Set the start and end indices for the chunk.
+                ts, tf = fs_wav * si * t_sqat, int(fs_wav * min((si + 1) * t_sqat + t_overlap, t_wav))
+                # Write the chunk to a temporary wav file.
+                spio.wavfile.write(temp_fpath, fs_wav, wav[ts:tf + 1])
+
+                # Run SQAT (Zwicker [1]_ model for Psychoacoustic Annoyance).
+                sqat_out = pysqat.psychoacoustic_annoyance_zwicker1999(temp_fpath)
+                # Extract the instantaneous SQM signals from the results
+                sqat_df = pysqat.extract_instantaneous_sqms(sqat_out)
+                # Remove first second (remove transients) and ensure the last 2 seconds are cut (due to windowing).
+                sqat_df = sqat_df.loc[(1 < sqat_df.index.to_numpy()) &
+                                      (sqat_df.index.to_numpy() <= t_sqat + (t_overlap - 2)), :]
+
+                # Adjust the chunk time series.
+                if si:
+                    sqat_df.index = sqat_df.index + df_collect[-1].index[-1] - (t_overlap - 2)
+                # Add the final DataFrame to the list.
+                df_collect.append(sqat_df)
+                # Increase loop index.
+                si += 1
+
+            # Remove the temporary file.
+            os.remove(temp_fpath)
+            # Concatenate all the chunks' DataFrames.
+            df_out = pd.concat(df_collect, axis='index')
+            # Write the final DataFrame to a csv file for further processing.
+            df_out.to_csv(csv_fpath)
+
+    # Stop MATLAB in its tracks.
     pysqat.stop_sqat()
 
 
