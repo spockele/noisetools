@@ -6,8 +6,9 @@
     grnd = option('snow', 'forest', 'grass', 'dirt_roadside', 'dirt', 'asphalt', 'concrete', 'plywood', default='grass')
 
 [hawc2_noise]
-    base_htc = string()
     run = boolean(default=False)
+
+    base_htc = string()
     time = float_list(min=2, max=2)
 
     simulation_dt = float(min=1e-12, default=0.01)
