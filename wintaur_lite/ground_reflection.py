@@ -35,7 +35,7 @@ __all__ = ['gnd_reflection', ]
 
 
 def spherical_wave_correction(num_distance: int | float | complex | np.number | np.ndarray,
-                              filter: bool = True,
+                              filter_ver: bool = True,
                               ) -> complex | np.complexfloating | np.ndarray:
     """
     Determines the spherical wave correction factor of ground reflection (Eq. 3.18 in [1]_).
@@ -44,6 +44,8 @@ def spherical_wave_correction(num_distance: int | float | complex | np.number | 
     ----------
     num_distance: int | float | complex | np.number | np.ndarray
         Numerical distance(s) (w) as defined by Eq. 3.19 in [1]_.
+    filter_ver: bool, optional (default = True)
+        Used for verification, to obtain an unfiltered version of the spherical wave correction.
 
     References
     ----------
@@ -52,11 +54,13 @@ def spherical_wave_correction(num_distance: int | float | complex | np.number | 
         https://doi.org/10.4233/uuid:c56e213c-82db-423d-a5bd-503554653413
     """
     fsph = np.zeros(num_distance.shape, dtype=complex)
-    # Apply a filter to the numerical distance w, since |w| > 25 results in NaN values from the error function.
-    #   The spherical wave correction for these large values of w converge to 0.
-    # fltr = np.abs(num_distance) <= 26.5 if filter else np.ones(num_distance.shape, dtype=bool)
-    fltr_1 = np.real(num_distance) ** 2 - np.imag(num_distance) ** 2 <= 26.5 ** 2 if filter else np.ones(num_distance.shape, dtype=bool)
-    fltr_2 = np.imag(num_distance) ** 2 - np.real(num_distance) ** 2 <= 26.5 ** 2 if filter else np.ones(num_distance.shape, dtype=bool)
+    # Filter out certain values of the numerical distance to avoid NaNs. These were tested in the verification.
+    #   The filter consists of two hyperbola in the complex plain, with semi-major axis a=26.5.
+    #   The filter equations are: Re(w)^2 - Im(w)^2 = a^2, and Im(w)^2 - Re(w)^2 = a^2
+    fltr_1 = np.real(num_distance) ** 2 - np.imag(num_distance) ** 2 <= 26.5 ** 2 if filter_ver \
+        else np.ones(num_distance.shape, dtype=bool)
+    fltr_2 = np.imag(num_distance) ** 2 - np.real(num_distance) ** 2 <= 26.5 ** 2 if filter_ver \
+        else np.ones(num_distance.shape, dtype=bool)
     fltr = np.logical_and(fltr_1, fltr_2)
     # Splitting the equation over two lines to isolate the error function in any problems.
     fsph[fltr] = 1j * num_distance[fltr] * np.sqrt(np.pi) * np.exp(-num_distance[fltr] ** 2)
