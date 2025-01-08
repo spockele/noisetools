@@ -514,4 +514,15 @@ if __name__ == '__main__':
     # ntk_data_prep()
     # plot_noise()
 
-    run_sqat()
+    # run_sqat()
+    dte, interval = 23, 0
+    for mic in range(1, 9):
+        sim_sqat = pd.read_csv(f'validation/processed_data/sim_sqat/{dte}_interval{interval}_mic{mic}.csv', index_col=0)
+        rec_sqat = pd.read_csv(f'validation/processed_data/rec_sqat/{dte}_interval{interval}_mic{mic}.csv', index_col=0)
+
+        plt.figure(f'Microphone {mic}')
+        plt.plot(sim_sqat.loc[:, 'PA'])
+        plt.plot(rec_sqat.loc[:, 'PA'])
+        plt.ylim(0, 30)
+
+    plt.show()
