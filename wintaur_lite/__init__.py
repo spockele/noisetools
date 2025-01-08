@@ -188,7 +188,6 @@ class WinTAurCase(wt.WinTAurCase):
         """
         # Run HAWC2 if so desired by the input file.
         if self['hawc2_noise']['run']:
-            print(f'\tRunning HAWC2 simulation.')
             self._hawc2_noise()
 
         # Create the wav file output folder in the project directory.
