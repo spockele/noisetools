@@ -66,7 +66,7 @@ class WinTAurCase(wt.WinTAurCase):
         # Load the base htc file.
         base_htc = hawc2.HTCFile(filename=htc_path, modelpath=model_path)
         # Create the new htc file
-        htc = hawc2.HTCFile(filename=htc_outpath, modelpath=model_path)
+        htc = hawc2.HTCFile(modelpath=model_path)
 
         # Remove the sections of the htc file.
         del htc.simulation
@@ -92,6 +92,7 @@ class WinTAurCase(wt.WinTAurCase):
         # Determine the methods used in the wind section.
         turb_method = base_htc.wind.turb_format.values[0]
         tower_shadow_method = base_htc.wind.tower_shadow_method.values[0]
+
         # Redo the wind section with data relevant to current interval.
         htc.add_section(section_name='wind',
                         allow_duplicate=True,
@@ -163,7 +164,7 @@ class WinTAurCase(wt.WinTAurCase):
          for observer in self['observers'].values()]
 
         # Add the dll section
-        htc.add_section(section_name='dll', section=base_htc.dll.copy())
+        htc.add_section(section_name='dll', section=base_htc.dll)
 
         # Create a new output section.
         htc.add_section(section_name='output', )
