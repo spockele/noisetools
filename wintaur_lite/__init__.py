@@ -274,15 +274,17 @@ class WinTAurProject(wt.WinTAurProject):
         n_cases = len(self.case_names)
         print(f"Found {n_cases} {'case' if n_cases == 1 else 'cases'} in the project:")
         print(*[f'\t{ci}. {case}\n' for ci, case in enumerate(self.case_names)])
-        run_all = input(f"Which case do you want to run (enter the number, or 'all'): ").lower()
+        run_all = input(f"Which case(s) do you want to run (enter the number(s), or 'all'): ").lower()
 
         if run_all == 'all':
             for case in self.cases:
                 print(f"Running case: '{case.case_name}'")
                 case.run()
         else:
-            print(f"Running case: '{self.cases[int(run_all)].case_name}'")
-            self.cases[int(run_all)].run()
+            run_all = run_all.split(' ')
+            for run_nr in run_all:
+                print(f"Running case: '{self.cases[int(run_nr)].case_name}'")
+                self.cases[int(run_nr)].run()
 
 
 def main():
