@@ -15,6 +15,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from tabulate import tabulate
 from configobj import ConfigObj
 import matplotlib.pyplot as plt
 import scipy.signal as spsig
@@ -79,6 +80,11 @@ def ntk_data_prep() -> None:
     # Load the base HTC file.
     base_htc = HTCFile(filename='ntk500-41/ntk_500_41_base.htc')
 
+    # Initialise dataframe to store the time calibration of the intervals
+    time_calibration = pd.DataFrame(index=pd.MultiIndex.from_tuples([(15, 0), (15, 1), (23, 0), (23, 1), (23, 2)]),
+                                    columns=['start', 'stop']
+                                    )
+
     for dte in (15, 23):
         # Load the 35 Hz metmast/turbine data, file per file.
         dat = []
@@ -122,6 +128,9 @@ def ntk_data_prep() -> None:
 
             # Extract the data for the current interval between discontinuities.
             df_interval = df.loc[(df.index >= t_discon[0][ii]) & (df.index <= t_discon[1][ii])].copy(deep=True)
+            # Initialise calibration timestamps.
+            calibration_t0 = df_interval.index[0]
+            calibration_t1 = df_interval.index[-1]
 
             # Get the first timestamp of this interval.
             ts: pd.DataFrame = df_interval.iloc[0, :][['hh', 'mm', 'ss']].astype(int)
@@ -301,8 +310,8 @@ def ntk_data_prep() -> None:
             # Load the microphone data files that have data inside the current interval.
             mic_dat = []
             # Loop over all files in the microphone folder.
-            for fname in os.listdir(f'validation/NTK_{dte}Oct2015/Mic_data/'):
-                if '.tim' in fname:
+            for fname in os.listdir(f'validation/NTK_{dte}Oct2015/Mic_data_calib/'):
+                if '.tim' in fname and ('20151015' in fname or '20151023' in fname):
                     # If the .tim extension is nin the name, extract the time information from the filename.
                     tme = fname.split('_')[2].replace('.tim', '')
                     # Split up the time information into hours, minutes, seconds.
@@ -318,6 +327,14 @@ def ntk_data_prep() -> None:
                         fpath = os.path.join('validation', f'NTK_{dte}Oct2015', 'Mic_data_calib', fname)
                         mic_dat.append(np.fromfile(fpath, dtype=np.float32).reshape((-1, 8)))
 
+                    # If wav file is not inside the current interval, subtract 2 minutes from the calibration values.
+                    elif upper_datetime > mic_datetime:
+                        calibration_t0 -= 120
+                        calibration_t1 -= 120
+
+            # Store the calibrations. For some reason, 120 extra seconds are to be subtracted from 23/10/2015.
+            time_calibration.loc[(dte, ii), 'start'] = calibration_t0 if dte == 15 else calibration_t0 - 120
+            time_calibration.loc[(dte, ii), 'stop'] = calibration_t1 if dte == 15 else calibration_t1 - 120
             # Merge all microphone data from this interval into a pandas DataFrame.
             mic_df = pd.DataFrame(np.concatenate(mic_dat, axis=0),
                                   columns=list(range(1, 9)),
@@ -335,6 +352,9 @@ def ntk_data_prep() -> None:
                 # Load the wav file and check if it matches the original data.
                 _, sig_in = spio.wavfile.read(f'validation/processed_data/rec_wav/{dte}_interval{ii}_mic{mic}.wav')
                 print(f'\t - Mic. {mic}: WAV equal to data = {np.all(np.isclose(sig, sig_in))}')
+
+    # Store the time calibration.
+    time_calibration.to_csv('validation/processed_data/time_calibration.csv')
 
 
 def plot_noise():
@@ -455,11 +475,11 @@ def run_sqat() -> None:
             if select in (0, 1):
                 wav_fpath = os.path.abspath(f'validation/processed_data/rec_wav/{wav_fname}')
                 csv_fpath = os.path.abspath(f'validation/processed_data/rec_sqat/'
-                                           f'{wav_fname.replace(".wav", ".csv")}')
+                                            f'{wav_fname.replace(".wav", ".csv")}')
             elif select in (0, 2):
                 wav_fpath = os.path.abspath(f'ntk500-41/wav/{wav_fname.replace("mic", "obs")}')
                 csv_fpath = os.path.abspath(f'validation/processed_data/sim_sqat/'
-                                           f'{wav_fname.replace(".wav", ".csv")}')
+                                            f'{wav_fname.replace(".wav", ".csv")}')
             else:
                 return
 
@@ -510,19 +530,113 @@ def run_sqat() -> None:
     pysqat.stop_sqat()
 
 
+def run_ospl():
+    dt_wav = 0.02
+    dte, interval = 23, 2
+    # Loop over the microphone numbers
+    for mic in range(1, 8 + 1):
+        print(mic)
+        # Set the filename for the wav file.
+        wav_fname = f'{dte}_interval{interval}_mic{mic}.wav'
+
+        wav_fpath = os.path.abspath(f'ntk500-41/wav/{wav_fname.replace("mic", "obs")}')
+        fs, wav = spio.wavfile.read(wav_fpath)
+        t_wav = wav.size / fs
+        nperseg = int(fs * dt_wav)
+        t_ospl = np.arange(0, t_wav, dt_wav)
+
+        df = pd.DataFrame(index=t_ospl, columns=['na', 'A', 'C'])
+        df.loc[:, 'na'] = [sl.ospl(wav[nperseg * ti:nperseg * (ti + 1)], fs, )
+                           for ti, _ in enumerate(t_ospl)]
+        df.loc[:, 'A'] = [sl.ospl(wav[nperseg * ti:nperseg * (ti + 1)], fs, 'A')
+                          for ti, _ in enumerate(t_ospl)]
+        df.loc[:, 'C'] = [sl.ospl(wav[nperseg * ti:nperseg * (ti + 1)], fs, 'C')
+                          for ti, _ in enumerate(t_ospl)]
+
+        df.to_csv(f'validation/processed_data/sim_ospl/{wav_fname.replace(".wav", ".csv")}')
+
+        wav_fpath = os.path.abspath(f'validation/processed_data/rec_wav/{wav_fname}')
+        fs, wav = spio.wavfile.read(wav_fpath)
+        t_wav = wav.size / fs
+        t_ospl = np.arange(0, t_wav, dt_wav)
+        nperseg = int(fs * dt_wav)
+
+        df = pd.DataFrame(index=t_ospl, columns=['na', 'A', 'C'])
+        df.loc[:, 'na'] = [sl.ospl(wav[nperseg * ti:nperseg * (ti + 1)], fs, )
+                           for ti, _ in enumerate(t_ospl)]
+        df.loc[:, 'A'] = [sl.ospl(wav[nperseg * ti:nperseg * (ti + 1)], fs, 'A')
+                          for ti, _ in enumerate(t_ospl)]
+        df.loc[:, 'C'] = [sl.ospl(wav[nperseg * ti:nperseg * (ti + 1)], fs, 'C')
+                          for ti, _ in enumerate(t_ospl)]
+
+        df.to_csv(f'validation/processed_data/rec_ospl/{wav_fname.replace(".wav", ".csv")}')
+
+
+def sqat_stuff() -> None:
+    time_calibration = pd.read_csv('validation/processed_data/time_calibration.csv', index_col=[0, 1])
+
+    #
+    for dte, interval in ((15, 0), (15, 1), (23, 0), (23, 1), (23, 2)):
+        t0, t1 = time_calibration.loc[(dte, interval), :]
+        tf = t1 - t0 - 20
+
+        for mic in range(1, 9):
+            sim_sqat = pd.read_csv(f'validation/processed_data/sim_sqat/{dte}_interval{interval}_mic{mic}.csv', index_col=0)
+            rec_sqat = pd.read_csv(f'validation/processed_data/rec_sqat/{dte}_interval{interval}_mic{mic}.csv', index_col=0)
+            rec_sqat = rec_sqat.loc[(t0 <= rec_sqat.index) & (rec_sqat.index <= t1), :]
+            rec_sqat.index -= t0
+
+            fltr = sim_sqat.loc[:, 'L'] <= 1
+            sim_sqat.loc[:, 'Ln'] = 40 + 10 * np.log2(sim_sqat.loc[:, 'L'])
+            sim_sqat.loc[fltr, 'Ln'] = 40 * sim_sqat.loc[:, 'L'] ** 0.35
+            sim_sqat.loc[sim_sqat.loc[:, 'Ln'] < 0, 'Ln'] = 0.
+            sim_sqat.loc[sim_sqat.loc[:, 'Ln'] < 3, 'Ln'] = 3.
+
+            fltr = rec_sqat.loc[:, 'L'] <= 1
+            rec_sqat.loc[:, 'Ln'] = 40 + 10 * np.log2(rec_sqat.loc[:, 'L'])
+            rec_sqat.loc[fltr, 'Ln'] = 40 * rec_sqat.loc[:, 'L'] ** 0.35
+            rec_sqat.loc[rec_sqat.loc[:, 'Ln'] < 0, 'Ln'] = 0.
+            rec_sqat.loc[rec_sqat.loc[:, 'Ln'] < 3, 'Ln'] = 3.
+
+            fig, axes = plt.subplots(3, 2, sharex='all')
+            fig.canvas.manager.set_window_title(f'{dte}_interval{interval}_mic{mic}')
+            fig.set_size_inches(8, 6.4)
+            fig.subplots_adjust(0.075, 0.075, 0.975, 0.975, 0.175, 0.1)
+            axes = axes.flatten()
+            axes[-1].set_xlabel('t (s)')
+            axes[-2].set_xlabel('t (s)')
+
+            for mi, metric in enumerate(('PA', 'L', 'S', 'R', 'FS')):
+                ylim = {'PA': (5, 30), 'L': (5, 30), 'S': (0.75, 2.25), 'R': (0., 0.2), 'FS': (0., 0.2),
+                        'Ln': (65, 90)}[metric]
+                axes[mi + 1].set_ylim(*ylim)
+                axes[mi + 1].plot(sim_sqat.loc[:tf, metric], alpha=0.5)
+                axes[mi + 1].plot(rec_sqat.loc[:tf, metric], alpha=0.5)
+                axes[mi + 1].set_ylabel(f'{metric}')
+                axes[mi + 1].grid()
+
+            sim_ospl = pd.read_csv(f'validation/processed_data/sim_ospl/{dte}_interval{interval}_mic{mic}.csv',
+                                   index_col=0)
+            rec_ospl = pd.read_csv(f'validation/processed_data/rec_ospl/{dte}_interval{interval}_mic{mic}.csv',
+                                   index_col=0)
+            rec_ospl = rec_ospl.loc[(t0 <= rec_ospl.index) & (rec_ospl.index <= t1), :]
+            rec_ospl.index -= t0
+
+            axes[0].plot(sim_ospl.loc[:tf, 'A'], alpha=0.5)
+            axes[0].plot(rec_ospl.loc[:tf, 'A'], alpha=0.5)
+            axes[0].set_ylabel('OASPL (dBA)')
+            axes[0].grid()
+            axes[0].set_ylim(45, 85)
+
+            fig.savefig(f'validation/plots/{dte}_interval{interval}_mic{mic}')
+        plt.show()
+
+
 if __name__ == '__main__':
     # ntk_data_prep()
     # plot_noise()
 
     # run_sqat()
-    dte, interval = 23, 0
-    for mic in range(1, 9):
-        sim_sqat = pd.read_csv(f'validation/processed_data/sim_sqat/{dte}_interval{interval}_mic{mic}.csv', index_col=0)
-        rec_sqat = pd.read_csv(f'validation/processed_data/rec_sqat/{dte}_interval{interval}_mic{mic}.csv', index_col=0)
+    # run_ospl()
 
-        plt.figure(f'Microphone {mic}')
-        plt.plot(sim_sqat.loc[:, 'PA'])
-        plt.plot(rec_sqat.loc[:, 'PA'])
-        plt.ylim(0, 30)
-
-    plt.show()
+    sqat_stuff()
