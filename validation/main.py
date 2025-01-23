@@ -85,6 +85,10 @@ def ntk_data_prep() -> None:
                                     columns=['start', 'stop']
                                     )
 
+    # Prepare a dictionary for storing the names of the background noise wav files.
+    bgn = {}
+
+    # Loop over the two relevant dates.
     for dte in (15, 23):
         # Load the 35 Hz metmast/turbine data, file per file.
         dat = []
@@ -127,10 +131,22 @@ def ntk_data_prep() -> None:
             print(f'{dte}_interval{ii}: {round(t_discon[0][ii], 2)} <= t <= {round(t_discon[1][ii], 2)}')
 
             # Extract the data for the current interval between discontinuities.
-            df_interval = df.loc[(df.index >= t_discon[0][ii]) & (df.index <= t_discon[1][ii])].copy(deep=True)
+            df_interval = df.loc[(t_discon[0][ii] <= df.index) & (df.index <= t_discon[1][ii])].copy(deep=True)
             # Initialise calibration timestamps.
             calibration_t0 = df_interval.index[0]
             calibration_t1 = df_interval.index[-1]
+
+            # Extract the BGN interval data before the start of the interval.
+            if ii == 0:
+                df_before = df.loc[df.index < t_discon[0][ii]].copy(deep=True)
+                df_before.to_csv(f'validation/processed_data/{dte}_interval00.csv')
+
+            # Extract the BGN interval data after this interval and before the next one.
+            if ii + 1 == len(t_discon[1]):
+                df_after = df.loc[t_discon[1][ii] < df.index]
+            else:
+                df_after = df.loc[(t_discon[1][ii] < df.index) & (df.index < t_discon[0][ii+1])]
+            df_after.to_csv(f'validation/processed_data/{dte}_interval{ii}{ii+1}.csv')
 
             # Get the first timestamp of this interval.
             ts: pd.DataFrame = df_interval.iloc[0, :][['hh', 'mm', 'ss']].astype(int)
@@ -309,6 +325,14 @@ def ntk_data_prep() -> None:
             # ==========================================================================================================
             # Load the microphone data files that have data inside the current interval.
             mic_dat = []
+
+            # Create list to store the filenames before the first interval.
+            if ii == 0:
+                bgn[f'{dte}_interval00'] = []
+            # Create list to store filenames between the current and next interval
+            after = f'{dte}_interval{ii}{ii+1}'
+            bgn[after] = []
+
             # Loop over all files in the microphone folder.
             for fname in os.listdir(f'validation/NTK_{dte}Oct2015/Mic_data_calib/'):
                 if '.tim' in fname and ('20151015' in fname or '20151023' in fname):
@@ -327,10 +351,27 @@ def ntk_data_prep() -> None:
                         fpath = os.path.join('validation', f'NTK_{dte}Oct2015', 'Mic_data_calib', fname)
                         mic_dat.append(np.fromfile(fpath, dtype=np.float32).reshape((-1, 8)))
 
-                    # If wav file is not inside the current interval, subtract 2 minutes from the calibration values.
+                        # Remove duplicate filenames from the BGN intervals before this interval.
+                        for bi in range(ii):
+                            if fname in bgn[f'{dte}_interval{bi}{bi+1}']:
+                                bgn[f'{dte}_interval{bi}{bi+1}'].remove(fname)
+
+                    # If wav file is not inside the current interval, but before the end time:
                     elif upper_datetime > mic_datetime:
+                        # Subtract 2 minutes from the calibration values.
                         calibration_t0 -= 120
                         calibration_t1 -= 120
+                        # Add the filename to the list of BGN before the first interval.
+                        if ii == 0:
+                            bgn[f'{dte}_interval00'].append(fname)
+
+                    else:
+                        # Add the filename to interval after this interval.
+                        bgn[after].append(fname)
+                        # Remove duplicate filenames from the BGN intervals before this interval.
+                        for bi in range(ii):
+                            if fname in bgn[f'{dte}_interval{bi}{bi+1}']:
+                                bgn[f'{dte}_interval{bi}{bi+1}'].remove(fname)
 
             # Store the calibrations. For some reason, 120 extra seconds are to be subtracted from 23/10/2015.
             time_calibration.loc[(dte, ii), 'start'] = calibration_t0 if dte == 15 else calibration_t0 - 120
@@ -352,6 +393,18 @@ def ntk_data_prep() -> None:
                 # Load the wav file and check if it matches the original data.
                 _, sig_in = spio.wavfile.read(f'validation/processed_data/rec_wav/{dte}_interval{ii}_mic{mic}.wav')
                 print(f'\t - Mic. {mic}: WAV equal to data = {np.all(np.isclose(sig, sig_in))}')
+
+    # Store the background noise filenames, per interval, to a dat file.
+    lines = []
+    for interval, fnames in bgn.items():
+        line = f'{interval}:'
+        for fname in fnames:
+            line += f'{fname},'
+        line += '\n'
+        lines.append(line)
+
+    with open('validation/processed_data/bgn_intervals.dat', 'w') as f:
+        f.writelines(lines)
 
     # Store the time calibration.
     time_calibration.to_csv('validation/processed_data/time_calibration.csv')
@@ -633,10 +686,10 @@ def sqat_stuff() -> None:
 
 
 if __name__ == '__main__':
-    # ntk_data_prep()
+    ntk_data_prep()
     # plot_noise()
 
     # run_sqat()
     # run_ospl()
 
-    sqat_stuff()
+    # sqat_stuff()
