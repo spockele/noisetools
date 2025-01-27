@@ -110,8 +110,8 @@ def run_sqat() -> None:
 
         for fname in os.listdir(base_path):
             if fname.endswith('.wav'):
+                print(src, fname)
                 l_res = pysqat.loudness_iso532_1(os.path.join(base_path, fname))
-                print(l_res)
                 loudness_df, specific_loudness_df = pysqat.extract_instantaneous_loudness(l_res)
 
                 loudness_df.index = loudness_df.index.round(3)
@@ -119,8 +119,6 @@ def run_sqat() -> None:
 
                 loudness_df.to_csv(os.path.join(sqat_path, fname.replace('.wav', '_loudness.csv')))
                 specific_loudness_df.to_csv(os.path.join(sqat_path, fname.replace('.wav', '_specific_loudness.csv')))
-
-            break
 
     pysqat.stop_sqat()
 
