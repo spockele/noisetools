@@ -229,7 +229,7 @@ class WinTAurCase(wt.WinTAurCase):
                                             index=psd_direct.index, columns=psd_direct.columns)
 
                 # Make a deep copy of the PSD and phase for the reflected signal.
-                psd_reflect = psd.direct.copy(deep=True)
+                psd_reflect = psd_direct.copy(deep=True)
                 phase_reflect = phase_direct.copy(deep=True)
 
                 # Set the source point at 85% of the blade radius.
@@ -237,20 +237,17 @@ class WinTAurCase(wt.WinTAurCase):
                 y = h2_info.loc[:, 'hub y (m)']
                 z = h2_info.loc[:, 'hub z (m)'] - .85 * h2_info.loc[:, 'r (m)'] * np.cos(azim)
 
-                # Define the frequency list for the spectrogram.
-                f = psd.index.to_numpy()
-
                 # Loop over the time dimension.
                 for t in h2_info.index:
                     # Set the source position.
                     src_pos = np.array((x.loc[t], y.loc[t], z.loc[t])).flatten()
                     # Calculate the ground reflection for this timestep
                     direct_term, reflect_term, direct_dist, reflect_dist = gnd_reflection(
-                        f, sigma_e_dict[self['conditions']['grnd']], src_pos, np.array(obs_pos))
+                        stft.f, sigma_e_dict[self['conditions']['grnd']], src_pos, np.array(obs_pos))
                     # Calculate the direct and reflected atmospheric absorption
-                    direct_abs = atm_absorption(f, self['conditions']['humi'], self['conditions']['pres'],
+                    direct_abs = atm_absorption(stft.f, self['conditions']['humi'], self['conditions']['pres'],
                                                 self['conditions']['temp'], direct_dist)
-                    reflect_abs = atm_absorption(f, self['conditions']['humi'], self['conditions']['pres'],
+                    reflect_abs = atm_absorption(stft.f, self['conditions']['humi'], self['conditions']['pres'],
                                                  self['conditions']['temp'], reflect_dist)
 
                     # Apply the amplitude correction spectra to the correct PSD.
