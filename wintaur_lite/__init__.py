@@ -194,6 +194,9 @@ class WinTAurCase(wt.WinTAurCase):
         if not os.path.exists(self.wav_path):
             os.mkdir(self.wav_path)
 
+        # Set up the random number generator
+        rng = np.random.default_rng(123456)
+
         # Loop over the existing microphone outputs of the HAWC2 noise output
         mic = 1
         while os.path.exists(h2.fname_hawc2_noise_psd(self.project_path, self.case_name, mic)):
@@ -225,7 +228,7 @@ class WinTAurCase(wt.WinTAurCase):
                 # Interpolate the HAWC2 output to the required frequency resolution.
                 psd_direct: pd.DataFrame = np.sqrt(broadband_interpolation(psd, stft))
                 # Generate the random phase for the transmitted signal.
-                phase_direct = pd.DataFrame(broadband_phase(psd.direct.shape, phase='random'),
+                phase_direct = pd.DataFrame(broadband_phase(psd.direct.shape, phase='random', rng=rng),
                                             index=psd_direct.index, columns=psd_direct.columns)
 
                 # Make a deep copy of the PSD and phase for the reflected signal.

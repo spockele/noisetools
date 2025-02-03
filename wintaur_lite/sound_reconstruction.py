@@ -175,6 +175,7 @@ def broadband_interpolation(amplitude: pd.DataFrame,
 
 def broadband_phase(shape: tuple[int, int],
                     phase: str = 'random',
+                    rng: np.random.Generator = None,
                     ) -> np.ndarray:
     """
 
@@ -186,6 +187,8 @@ def broadband_phase(shape: tuple[int, int],
         String to represent one of the built-in phase spectrogram generators:
             - 'zeros': zero phase for all frequencies.
             - 'random': uniformly distributed random phase for all frequencies (zero at f = fs / 2 and f = 0).
+    rng: numpy.random.Generator, optional
+        Random number generator to generate phase under the phase='random' setting.
 
     Returns
     -------
@@ -195,8 +198,10 @@ def broadband_phase(shape: tuple[int, int],
     if phase == 'zeros':
         phase = np.zeros(shape)
     elif phase == 'random':
+        if rng is None:
+            rng = np.random.default_rng(123456)
         # Start with a uniformly random selection in range [0, 1[.
-        phase = np.random.default_rng(123456).uniform(0, 1, shape[0] * shape[1]).reshape(shape)
+        phase = rng.uniform(0, 1, shape[0] * shape[1]).reshape(shape)
         # Convert to range [-pi, pi[ to cover all possible phase values.
         phase = 2 * np.pi * phase - np.pi
     else:
