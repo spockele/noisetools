@@ -16,7 +16,7 @@ References
     sound: Further developments’, The Journal of the Acoustical Society of America, vol. 97, no. 1, pp. 680–683,
     Jan. 1995, doi: 10.1121/1.412989.
 """
-
+import pandas as pd
 # Copyright 2024 Josephine Pockelé
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -195,11 +195,11 @@ class WinTAurCase(wt.WinTAurCase):
             os.mkdir(self.wav_path)
 
         # Loop over the existing microphone outputs of the HAWC2 noise output
-        obs = 1
-        while os.path.exists(h2.fname_hawc2_noise_psd(self.project_path, self.case_name, obs)):
-            print(f'\tAuralising noise for observer position {obs}.')
+        mic = 1
+        while os.path.exists(h2.fname_hawc2_noise_psd(self.project_path, self.case_name, mic)):
+            print(f'\tAuralising noise for observer position {mic}.')
             # Load the noise file.
-            h2_noise, h2_info, obs_pos = h2.read_hawc2_noise_psd(self.project_path, self.case_name, obs)
+            h2_noise, h2_info, obs_pos = h2.read_hawc2_noise_psd(self.project_path, self.case_name, mic)
 
             # Define the expected hop size.
             nhop = int(self['reconstruction']['fs'] * (h2_info.index[1] - h2_info.index[0])) + 1
@@ -217,14 +217,25 @@ class WinTAurCase(wt.WinTAurCase):
                 # Extract the azimuth angle time series for this blade.
                 azim = np.radians(h2_info.loc[:, f'azim {blade} (deg)'])
 
+                # Set up the stft beforehand, based on how the broadband synthesis does it.
+                stft = broadband_stft(psd.columns[1] - psd.columns[0],
+                                      fs=self['reconstruction']['fs'],
+                                      overlap=self['reconstruction']['overlap'])
+
+                # Interpolate the HAWC2 output to the required frequency resolution.
+                psd_direct: pd.DataFrame = np.sqrt(broadband_interpolation(psd, stft))
+                # Generate the random phase for the transmitted signal.
+                phase_direct = pd.DataFrame(broadband_phase(psd.direct.shape, phase='random'),
+                                            index=psd_direct.index, columns=psd_direct.columns)
+
+                # Make a deep copy of the PSD and phase for the reflected signal.
+                psd_reflect = psd.direct.copy(deep=True)
+                phase_reflect = phase_direct.copy(deep=True)
+
                 # Set the source point at 85% of the blade radius.
                 x = h2_info.loc[:, 'hub x (m)'] - .85 * h2_info.loc[:, 'r (m)'] * np.sin(azim)
                 y = h2_info.loc[:, 'hub y (m)']
                 z = h2_info.loc[:, 'hub z (m)'] - .85 * h2_info.loc[:, 'r (m)'] * np.cos(azim)
-
-                # Copy the PSDs for the direct and reflected signals per blade.
-                psd_direct = np.sqrt(psd.copy())
-                psd_reflect = np.sqrt(psd.copy())
 
                 # Define the frequency list for the spectrogram.
                 f = psd.index.to_numpy()
@@ -242,27 +253,30 @@ class WinTAurCase(wt.WinTAurCase):
                     reflect_abs = atm_absorption(f, self['conditions']['humi'], self['conditions']['pres'],
                                                  self['conditions']['temp'], reflect_dist)
 
-                    # Apply these correction spectra to the correct PSD.
+                    # Apply the amplitude correction spectra to the correct PSD.
                     psd_direct.loc[:, t] *= np.abs(direct_abs * direct_term).flatten()
                     psd_reflect.loc[:, t] *= np.abs(reflect_abs * reflect_term).flatten()
+                    # Apply the phase correction spectra to the correct phase spectrograms.
+                    phase_direct.loc[:, t] += np.angle(direct_abs * direct_term).flatten()
+                    phase_reflect.loc[:, t] += np.angle(reflect_abs * reflect_term).flatten()
 
                 # Add the direct signal to its list.
-                sig_direct[blade - 1] = broadband_synthesis(psd_direct, fs=self['reconstruction']['fs'],
-                                                            overlap=self['reconstruction']['overlap'])
+                sig_direct[blade - 1] = broadband_synthesis(psd_direct, delta_phase=phase_direct,
+                                                            stft=stft, phase='zero')
                 # Add the reflected signal to its list.
-                sig_reflect[blade - 1] = broadband_synthesis(psd_reflect, fs=self['reconstruction']['fs'],
-                                                             overlap=self['reconstruction']['overlap'])
+                sig_reflect[blade - 1] = broadband_synthesis(psd_reflect, delta_phase=phase_reflect,
+                                                             stft=stft, phase='zero')
 
             # Sum the signals of the blades to form the final signal.
             sig_final = np.sum(sig_direct, axis=0) + np.sum(sig_reflect, axis=0)
 
             # Set the full wav path for this case.
-            wav_path = self.base_wav_path + f'_obs{obs}.wav'
+            wav_path = self.base_wav_path + f'_mic{mic}.wav'
             # Write to a wav file.
             spio.wavfile.write(wav_path, self['reconstruction']['fs'], sig_final)
 
             # Go to the next microphone position.
-            obs += 1
+            mic += 1
 
 
 class WinTAurProject(wt.WinTAurProject):
