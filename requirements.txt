@@ -4,4 +4,4 @@ pandas>=2.2.2
 matplotlib>=3.9.2
 configobj>=5.0.9
 wetb>=0.1.24
-./noisetools-0.0.2-py3-none-any.whl
+./noisetools-0.0.3-py3-none-any.whl
