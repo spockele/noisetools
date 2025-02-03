@@ -103,7 +103,7 @@ def gnd_impedance(frequency: int | float | np.number | np.ndarray,
                   sigma_e: int | float | np.number,
                   ) -> complex | np.complexfloating | np.ndarray:
     """
-    Determines the normalised acoustic surface impedance of ground reflection (Eq. 3.20 in [1]_)
+    Determines the normalised acoustic surface impedance of ground reflection (Fig. 1 and Fig.2 in [1]_)
 
     Parameters
     ----------
@@ -114,11 +114,11 @@ def gnd_impedance(frequency: int | float | np.number | np.ndarray,
 
     References
     ----------
-    .. [1] M. Arntzen, ‘Aircraft noise calculation and synthesis in a non-standard atmosphere’, Doctoral thesis,
-        Delft University of Technology, Delft, Netherlands, 2014. [Online]. Available:
-        https://doi.org/10.4233/uuid:c56e213c-82db-423d-a5bd-503554653413
+    .. [1] M. E. Delany and E. N. Bazley, ‘Acoustical properties of fibrous absorbent materials’,
+        Applied Acoustics, vol. 3, no. 2, pp. 105–116, Apr. 1970, doi: 10.1016/0003-682X(70)90031-9.
+
     """
-    return 1 + .0511 * (frequency / sigma_e) ** (-.75) + 0.0768j * (frequency / sigma_e) ** (-.73)
+    return 1 + 9.08 * (sigma_e / frequency) ** .75 + 1j * 11.9 * (sigma_e / frequency) ** .73
 
 
 def gnd_reflection(frequency: int | float | np.number | np.ndarray,
