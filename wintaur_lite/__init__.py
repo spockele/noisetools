@@ -254,11 +254,11 @@ class WinTAurCase(wt.WinTAurCase):
                                                  self['conditions']['temp'], reflect_dist)
 
                     # Apply the amplitude correction spectra to the correct PSD.
-                    psd_direct.loc[:, t] *= np.abs(direct_abs * direct_term).flatten()
-                    psd_reflect.loc[:, t] *= np.abs(reflect_abs * reflect_term).flatten()
+                    psd_direct.loc[:, t] *= (np.abs(direct_abs) * direct_term).flatten()
+                    psd_reflect.loc[:, t] *= (np.abs(reflect_abs) * reflect_term).flatten()
                     # Apply the phase correction spectra to the correct phase spectrograms.
-                    phase_direct.loc[:, t] += np.angle(direct_abs * direct_term).flatten()
-                    phase_reflect.loc[:, t] += np.angle(reflect_abs * reflect_term).flatten()
+                    phase_direct.loc[:, t] += np.angle(direct_term).flatten()
+                    phase_reflect.loc[:, t] += np.angle(reflect_term).flatten()
 
                 # Add the direct signal to its list.
                 sig_direct[blade - 1] = broadband_synthesis(psd_direct, delta_phase=phase_direct,
