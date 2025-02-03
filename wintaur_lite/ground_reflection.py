@@ -58,7 +58,7 @@ def spherical_wave_correction(num_distance: int | float | complex | np.number | 
     fltr = np.abs(np.real(num_distance)) <= 706 if filter_ver else np.ones(num_distance.shape, dtype=bool)
 
     # Splitting the equation over two lines to isolate the error function in any problems.
-    fsph[fltr] = 1j * np.sqrt(num_distance[fltr] * np.pi) * np.exp(-num_distance[fltr])
+    fsph[fltr] = 1j * np.sqrt(np.pi * num_distance[fltr]) * np.exp(-num_distance[fltr])
     fsph[fltr] = 1 + fsph[fltr] * sps.erfc(-1j * np.sqrt(num_distance[fltr]))
 
     return fsph
@@ -181,10 +181,6 @@ def gnd_reflection(frequency: int | float | np.number | np.ndarray,
     # Determine the spherical correction factor.
     num_distance = numerical_distance(frequency, impedance, reflection_distance, theta)
     spherical_correction = spherical_wave_correction(num_distance)
-    if np.any(np.isnan(spherical_correction)):
-        print(np.min(np.abs(num_distance[np.isnan(spherical_correction)])))
-        print(np.max(np.abs(num_distance[np.isnan(spherical_correction)])))
-        print()
     # Combine into the reflection factor Q.
     reflection_factor = wave_reflection + (1 - wave_reflection) * spherical_correction
 
