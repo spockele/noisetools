@@ -38,33 +38,28 @@ def spherical_wave_correction(num_distance: int | float | complex | np.number | 
                               filter_ver: bool = True,
                               ) -> complex | np.complexfloating | np.ndarray:
     """
-    Determines the spherical wave correction factor of ground reflection (Eq. 3.18 in [1]_).
+    Determines the spherical wave correction factor of ground reflection (Eq. 3 in [1]_).
 
     Parameters
     ----------
     num_distance: int | float | complex | np.number | np.ndarray
-        Numerical distance(s) (w) as defined by Eq. 3.19 in [1]_.
+        Numerical distance(s) (w) as obtained with the numerical_distance() function.
     filter_ver: bool, optional (default = True)
         Used for verification, to obtain an unfiltered version of the spherical wave correction.
 
     References
     ----------
-    .. [1] M. Arntzen, ‘Aircraft noise calculation and synthesis in a non-standard atmosphere’, Doctoral thesis,
-        Delft University of Technology, Delft, Netherlands, 2014. [Online]. Available:
-        https://doi.org/10.4233/uuid:c56e213c-82db-423d-a5bd-503554653413
+    .. [1] T. F. W. Embleton, J. E. Piercy, and G. A. Daigle, ‘Effective flow resistivity of ground surfaces determined
+        by acoustical measurements’, The Journal of the Acoustical Society of America, vol. 74, no. 4, pp. 1239–1244,
+        Oct. 1983, doi: 10.1121/1.390029.
     """
     fsph = np.zeros(num_distance.shape, dtype=complex)
-    # Filter out certain values of the numerical distance to avoid NaNs. These were tested in the verification.
-    #   The filter consists of two hyperbola in the complex plain, with semi-major axis a=26.5.
-    #   The filter equations are: Re(w)^2 - Im(w)^2 = a^2, and Im(w)^2 - Re(w)^2 = a^2
-    fltr_1 = np.real(num_distance) ** 2 - np.imag(num_distance) ** 2 <= 26.5 ** 2 if filter_ver \
-        else np.ones(num_distance.shape, dtype=bool)
-    fltr_2 = np.imag(num_distance) ** 2 - np.real(num_distance) ** 2 <= 26.5 ** 2 if filter_ver \
-        else np.ones(num_distance.shape, dtype=bool)
-    fltr = np.logical_and(fltr_1, fltr_2)
+    # Filter out certain values of the numerical distance to avoid overflows. These were tested in the verification.
+    fltr = np.abs(np.real(num_distance)) <= 706 if filter_ver else np.ones(num_distance.shape, dtype=bool)
+
     # Splitting the equation over two lines to isolate the error function in any problems.
-    fsph[fltr] = 1j * num_distance[fltr] * np.sqrt(np.pi) * np.exp(-num_distance[fltr] ** 2)
-    fsph[fltr] = 1 + fsph[fltr] * sps.erfc(-1j * num_distance[fltr])
+    fsph[fltr] = 1j * np.sqrt(num_distance[fltr] * np.pi) * np.exp(-num_distance[fltr])
+    fsph[fltr] = 1 + fsph[fltr] * sps.erfc(-1j * np.sqrt(num_distance[fltr]))
 
     return fsph
 
@@ -75,7 +70,8 @@ def numerical_distance(frequency:  int | float | np.number | np.ndarray,
                        theta: int | float | np.number,
                        ) -> complex | np.complexfloating | np.ndarray:
     """
-    Determines the numerical distance for the spherical wave correction of ground reflection (Eq. 3.19 in [1]_).
+    Determines the numerical distance for the spherical wave correction of ground reflection (Eq. 12 in [1]_).
+    Here Z1 / Z2 = 1 / Zn.
 
     Parameters
     ----------
@@ -91,12 +87,12 @@ def numerical_distance(frequency:  int | float | np.number | np.ndarray,
 
     References
     ----------
-    .. [1] M. Arntzen, ‘Aircraft noise calculation and synthesis in a non-standard atmosphere’, Doctoral thesis,
-        Delft University of Technology, Delft, Netherlands, 2014. [Online]. Available:
-        https://doi.org/10.4233/uuid:c56e213c-82db-423d-a5bd-503554653413
+    .. [1] C. I. Chessell, ‘Propagation of noise along a finite impedance boundary’,
+        The Journal of the Acoustical Society of America, vol. 62, no. 4, pp. 825–834, Oct. 1977, doi: 10.1121/1.381603.
+
     """
-    return np.sqrt(1j * (2 * np.pi * frequency / c) * (r2 / 2) * ((np.sin(theta) + (1 / impedance)) ** 2) /
-                   (1 + (np.sin(theta) / impedance)))
+    k = 2 * np.pi * frequency / c
+    return .5 * 1j * k * r2 * ((np.sin(theta) + (1 / impedance)) ** 2) / (1 + (np.sin(theta) / impedance))
 
 
 def gnd_impedance(frequency: int | float | np.number | np.ndarray,
@@ -118,7 +114,7 @@ def gnd_impedance(frequency: int | float | np.number | np.ndarray,
         Applied Acoustics, vol. 3, no. 2, pp. 105–116, Apr. 1970, doi: 10.1016/0003-682X(70)90031-9.
 
     """
-    return 1 + 9.08 * (sigma_e / frequency) ** .75 + 1j * 11.9 * (sigma_e / frequency) ** .73
+    return 1 + 9.08 * (sigma_e / frequency) ** .75 - 1j * 11.9 * (sigma_e / frequency) ** .73
 
 
 def gnd_reflection(frequency: int | float | np.number | np.ndarray,
@@ -152,8 +148,8 @@ def gnd_reflection(frequency: int | float | np.number | np.ndarray,
     .. [1] M. Arntzen, ‘Aircraft noise calculation and synthesis in a non-standard atmosphere’, Doctoral thesis,
         Delft University of Technology, Delft, Netherlands, 2014. [Online]. Available:
         https://doi.org/10.4233/uuid:c56e213c-82db-423d-a5bd-503554653413
-    .. [2] T. F. W. Embleton, J. E. Piercy, and G. A. Daigle, ‘Effective flow resistivity of ground surfaces determined by
-        acoustical measurements’, The Journal of the Acoustical Society of America, vol. 74, no. 4, pp. 1239–1244,
+    .. [2] T. F. W. Embleton, J. E. Piercy, and G. A. Daigle, ‘Effective flow resistivity of ground surfaces determined
+        by acoustical measurements’, The Journal of the Acoustical Society of America, vol. 74, no. 4, pp. 1239–1244,
         Oct. 1983, doi: 10.1121/1.390029.
 
     """
