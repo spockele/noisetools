@@ -34,6 +34,7 @@ import os
 import noisetools.hawc2 as h2
 import noisetools.sound_levels as sl
 import noisetools.pysqat as ps
+from noisetools.wavfile import WavFile
 
 
 # Get the location of APPDATA
@@ -472,8 +473,7 @@ def move_sim_wav(dte: int,
 
     for fname in os.listdir('ntk500-41/wav'):
         if f'{dte}_interval{interval}' in fname and fname.endswith('.wav'):
-            shutil.copy(f'ntk500-41/wav/{fname}',
-                        f'validation/processed_data/sim_wav/{fname.replace("obs", "mic")}')
+            shutil.copy(f'ntk500-41/wav/{fname}', f'validation/processed_data/sim_wav/{fname}')
 
 
 def plot_noise(dte: int,
@@ -577,67 +577,79 @@ def run_sqat(dte: int,
     t_sqat = 30
     t_overlap = 3
 
-    # Select recorded or simulated wav files.
-    select = int(input('All (0), Rec (1), Sim (2): '))
-    # Loop over the microphone numbers
-    for mic in range(1, 8 + 1):
-        # Set the filename for the wav file.
-        wav_fname = f'{dte}_interval{interval}_mic{mic}.wav'
+    for rec_wav in ('rec', 'wav'):
+        # Loop over the microphone numbers
+        for mic in range(1, 8 + 1):
+            # Set the filename for the wav file.
+            wav_fname = f'{dte}_interval{interval}_mic{mic}.wav'
 
-        # Depending on the selection, set the path to the wav file and output csv file.
-        if select in (0, 1):
-            wav_fpath = os.path.abspath(f'validation/processed_data/rec_wav/{wav_fname}')
-            csv_fpath = os.path.abspath(f'validation/processed_data/rec_sqat/'
+            # Depending on the selection, set the path to the wav file and output csv file.
+            wav_fpath = os.path.abspath(f'validation/processed_data/{rec_wav}_wav/{wav_fname}')
+            csv_fpath = os.path.abspath(f'validation/processed_data/{rec_wav}_sqat/'
                                         f'{wav_fname.replace(".wav", ".csv")}')
-        elif select in (0, 2):
-            wav_fpath = os.path.abspath(f'validation/processed_data/sim_wav/{wav_fname}')
-            csv_fpath = os.path.abspath(f'validation/processed_data/sim_sqat/'
-                                        f'{wav_fname.replace(".wav", ".csv")}')
-        else:
-            return
 
-        # Print to give feedback.
-        print(wav_fname)
+            # Print to give feedback.
+            print(rec_wav, wav_fname)
 
-        # Set the filepath for the chunks' temporary wav file.
-        temp_fpath = wav_fpath.replace('.wav', '_temp.wav')
-        # Create a list to collect chunk outputs.
-        df_collect: list[pd.DataFrame] = []
-        # Obtain the interval wav file.
-        fs_wav, wav = spio.wavfile.read(wav_fpath)
-        # Determine the time duration of the file (in seconds)
-        t_wav = wav.size / fs_wav
+            # Set the filepath for the chunks' temporary wav file.
+            temp_fpath = wav_fpath.replace('.wav', '_temp.wav')
+            # Create a list to collect chunk outputs.
+            sqm_collect: list[pd.DataFrame] = []
+            loudness_collect: list[pd.DataFrame] = []
+            specific_loudness_collect: list[pd.DataFrame] = []
+            # Obtain the interval wav file.
+            wav = WavFile(wav_fpath)
+            print(wav.fs)
+            wav.resample(48000)
 
-        # Loop over the chunks (by checking if a new chunk would pass the wav file length).
-        si = 0
-        while fs_wav * (si * t_sqat + t_overlap) < wav.size:
-            # Set the start and end indices for the chunk.
-            ts, tf = fs_wav * si * t_sqat, int(fs_wav * min((si + 1) * t_sqat + t_overlap, t_wav))
-            # Write the chunk to a temporary wav file.
-            spio.wavfile.write(temp_fpath, fs_wav, wav[ts:tf + 1])
+            # Loop over the chunks (by checking if a new chunk would pass the wav file length).
+            si = 0
+            while si * t_sqat + t_overlap < wav.duration:
+                print(si)
+                # Set the start and end indices for the chunk.
+                ts, tf = si * t_sqat, min((si + 1) * t_sqat + t_overlap, wav.duration)
+                # Write the chunk to a temporary wav file.
+                wav.export(ts, tf, temp_fpath, write=True)
 
-            # Run SQAT (Zwicker [1]_ model for Psychoacoustic Annoyance).
-            sqat_out = pysqat.psychoacoustic_annoyance_zwicker1999(temp_fpath)
-            # Extract the instantaneous SQM signals from the results
-            sqat_df = pysqat.extract_instantaneous_sqms(sqat_out)
-            # Remove first second (remove transients) and ensure the last 2 seconds are cut (due to windowing).
-            sqat_df = sqat_df.loc[(1 < sqat_df.index.to_numpy()) &
-                                  (sqat_df.index.to_numpy() <= t_sqat + (t_overlap - 2)), :]
+                # Run SQAT (Zwicker [1]_ model for Psychoacoustic Annoyance).
+                sqat_out = pysqat.psychoacoustic_annoyance_zwicker1999(temp_fpath)
+                # Extract the instantaneous SQM signals from the results
+                sqat_df = pysqat.extract_instantaneous_sqms(sqat_out)
+                # Remove first second (remove transients) and ensure the last 2 seconds are cut (due to windowing).
+                sqat_df = sqat_df.loc[(1 < sqat_df.index.to_numpy()) &
+                                      (sqat_df.index.to_numpy() <= t_sqat + (t_overlap - 2)), :]
 
-            # Adjust the chunk time series.
-            if si:
-                sqat_df.index = sqat_df.index + df_collect[-1].index[-1] - (t_overlap - 2)
-            # Add the final DataFrame to the list.
-            df_collect.append(sqat_df)
-            # Increase loop index.
-            si += 1
+                loudness_df, specific_loudness_df = pysqat.extract_instantaneous_loudness(sqat_out['L'])
 
-        # Remove the temporary file.
-        os.remove(temp_fpath)
-        # Concatenate all the chunks' DataFrames.
-        df_out = pd.concat(df_collect, axis='index')
-        # Write the final DataFrame to a csv file for further processing.
-        df_out.to_csv(csv_fpath)
+                # Adjust the chunk time series.
+                if si:
+                    sqat_df.index = sqat_df.index + sqm_collect[-1].index[-1] - (t_overlap - 2)
+                    loudness_df.index = loudness_df.index + loudness_collect[-1].index[-1] - (t_overlap - 2)
+                    specific_loudness_df.index = specific_loudness_df.index + (specific_loudness_collect[-1].index[-1] -
+                                                                               (t_overlap - 2))
+
+                # Add the final DataFrame to the list.
+                sqm_collect.append(sqat_df)
+                loudness_collect.append(loudness_df)
+                specific_loudness_collect.append(specific_loudness_df)
+                # Increase loop index.
+                si += 1
+
+            # Remove the temporary file.
+            os.remove(temp_fpath)
+            # Concatenate all the chunks' DataFrames.
+            sqm_out = pd.concat(sqm_collect, axis='index')
+            # Write the final DataFrame to a csv file for further processing.
+            sqm_out.to_csv(csv_fpath)
+
+            # Concatenate all the chunks' DataFrames.
+            loudness_out = pd.concat(loudness_collect, axis='index')
+            # Write the final DataFrame to a csv file for further processing.
+            loudness_out.to_csv(csv_fpath.replace('.csv', '_loudness.csv'))
+            # Concatenate all the chunks' DataFrames.
+            specific_loudness_out = pd.concat(specific_loudness_collect, axis='index')
+            # Write the final DataFrame to a csv file for further processing.
+            specific_loudness_out.to_csv(csv_fpath.replace('.csv', '_specific_loudness.csv'))
 
     # Stop MATLAB in its tracks.
     pysqat.stop_sqat()
@@ -808,12 +820,13 @@ def cross_correlation(dte: int,
 if __name__ == '__main__':
     # ntk_data_prep()
 
-    for dte, interval in dte_interval:
-        # run_validation_simulations(dte, interval)
-        # move_sim_wav(dte, interval)
-        # run_sqat(dte, interval)
-        # run_ospl(dte, interval)
-    
-        # plot_noise(dte, interval)
-        # plot_sqat_ospl(dte, interval)
-        cross_correlation(dte, interval)
+    # for dte, interval in dte_interval:
+    dte, interval = [int(val) for val in input('dte, interval: ').split(' ')]
+    # run_validation_simulations(dte, interval)
+    move_sim_wav(dte, interval)
+    run_sqat(dte, interval)
+    run_ospl(dte, interval)
+
+    # plot_noise(dte, interval)
+    # plot_sqat_ospl(dte, interval)
+    # cross_correlation(dte, interval)
