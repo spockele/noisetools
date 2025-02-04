@@ -21,14 +21,16 @@ import matplotlib.pyplot as plt
 import wintaur_lite.ground_reflection as wtl_gr
 
 
-w_real, w_imag = np.linspace(-1000, 1000, 501), np.linspace(-1000, 1000, 501)
+w_real, w_imag = np.linspace(-1e3, 1e3, 2001), np.linspace(-1e5, 1e5, 2001)
 w_real_grd, w_imag_grd = np.meshgrid(w_real, w_imag)
 
-sph_wave = wtl_gr.spherical_wave_correction(w_real_grd + 1j * w_imag_grd)
-# sph_wave = wtl_gr.spherical_wave_correction(w_real_grd + 1j * w_imag_grd, filter_ver=False)
+w_grd = w_real_grd + 1j * w_imag_grd
+
+sph_wave = wtl_gr.spherical_wave_correction(w_grd)
+# sph_wave = wtl_gr.spherical_wave_correction(w_grd, filter_ver=False)
 
 plt.figure('Magnitude')
-cmesh = plt.pcolormesh(w_real_grd, w_imag_grd, np.log10(np.abs(sph_wave) + 1e-15))
+cmesh = plt.pcolormesh(w_real_grd, w_imag_grd, np.log10(np.abs(sph_wave) + 1e-15), vmin=-15, vmax=15)
 plt.colorbar(cmesh)
 plt.xlabel('Re{w}')
 plt.ylabel('Im{w}')
