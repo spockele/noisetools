@@ -100,6 +100,7 @@ def gnd_impedance(frequency: int | float | np.number | np.ndarray,
                   ) -> complex | np.complexfloating | np.ndarray:
     """
     Determines the normalised acoustic surface impedance of ground reflection (Fig. 1 and Fig.2 in [1]_)
+    Exponent signs flipped to avoid divide by 0 error
 
     Parameters
     ----------
@@ -114,7 +115,7 @@ def gnd_impedance(frequency: int | float | np.number | np.ndarray,
         Applied Acoustics, vol. 3, no. 2, pp. 105–116, Apr. 1970, doi: 10.1016/0003-682X(70)90031-9.
 
     """
-    return 1 + 9.08 * (sigma_e / frequency) ** .75 - 1j * 11.9 * (sigma_e / frequency) ** .73
+    return 1 + 9.08 * (frequency / sigma_e) ** (-.75) - 1j * 11.9 * (frequency / sigma_e) ** (-.73)
 
 
 def gnd_reflection(frequency: int | float | np.number | np.ndarray,
@@ -167,7 +168,7 @@ def gnd_reflection(frequency: int | float | np.number | np.ndarray,
     rec_xyz = rec_xyz.reshape((3, 1))
 
     # Calculate various distances between source and receiver points.
-    ground_distance = np.sqrt((rec_xyz - src_xyz)[:2].T @ (rec_xyz - src_xyz)[:2])
+    ground_distance = np.sqrt((rec_xyz - src_xyz)[:2].T @ (rec_xyz - src_xyz)[:2]).item()
     height_distance = abs(rec_xyz[2] + src_xyz[2])
     reflection_distance = np.sqrt(ground_distance ** 2 + height_distance ** 2)
     direct_distance = np.sqrt(ground_distance ** 2 + (rec_xyz[2] - src_xyz[2]) ** 2)
@@ -175,11 +176,12 @@ def gnd_reflection(frequency: int | float | np.number | np.ndarray,
     # Calculate the grazing angle.
     theta = np.arctan2(height_distance, ground_distance)
 
+    frequency_0 = frequency[frequency > 0]
     # Determine the wave reflection factor.
-    impedance = gnd_impedance(frequency, sigma_e)
+    impedance = gnd_impedance(frequency_0, sigma_e)
     wave_reflection = (impedance * np.sin(theta) - 1) / (impedance * np.sin(theta) + 1)
     # Determine the spherical correction factor.
-    num_distance = numerical_distance(frequency, impedance, reflection_distance, theta)
+    num_distance = numerical_distance(frequency_0, impedance, reflection_distance, theta)
     spherical_correction = spherical_wave_correction(num_distance)
     # Combine into the reflection factor Q.
     reflection_factor = wave_reflection + (1 - wave_reflection) * spherical_correction
@@ -190,7 +192,8 @@ def gnd_reflection(frequency: int | float | np.number | np.ndarray,
     # Calculate the two terms of Eq. 3.15 in [1].
     # Ignoring the 1/r factors, since that effectively represents the spherical spreading.
     direct_term = np.exp(1j * wave_number * direct_distance)
-    reflect_term = reflection_factor * np.exp(1j * wave_number * reflection_distance)
+    reflect_term = np.zeros(frequency.size, dtype=complex)
+    reflect_term[frequency > 0] = reflection_factor * np.exp(1j * wave_number[frequency > 0] * reflection_distance)
 
     # Return the terms and distances. This way the atmospheric absorption can be added
     return direct_term, reflect_term, direct_distance, reflection_distance

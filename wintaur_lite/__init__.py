@@ -194,12 +194,11 @@ class WinTAurCase(wt.WinTAurCase):
         if not os.path.exists(self.wav_path):
             os.mkdir(self.wav_path)
 
-        # Set up the random number generator
-        rng = np.random.default_rng(123456)
-
         # Loop over the existing microphone outputs of the HAWC2 noise output
         mic = 1
         while os.path.exists(h2.fname_hawc2_noise_psd(self.project_path, self.case_name, mic)):
+            # Set up the random number generator
+            rng = np.random.default_rng(123456)
             print(f'\tAuralising noise for observer position {mic}.')
             # Load the noise file.
             h2_noise, h2_info, obs_pos = h2.read_hawc2_noise_psd(self.project_path, self.case_name, mic)
@@ -228,7 +227,7 @@ class WinTAurCase(wt.WinTAurCase):
                 # Interpolate the HAWC2 output to the required frequency resolution.
                 psd_direct: pd.DataFrame = np.sqrt(broadband_interpolation(psd, stft))
                 # Generate the random phase for the transmitted signal.
-                phase_direct = pd.DataFrame(broadband_phase(psd.direct.shape, phase='random', rng=rng),
+                phase_direct = pd.DataFrame(broadband_phase(psd_direct.shape, phase='random', rng=rng),
                                             index=psd_direct.index, columns=psd_direct.columns)
 
                 # Make a deep copy of the PSD and phase for the reflected signal.
@@ -254,11 +253,11 @@ class WinTAurCase(wt.WinTAurCase):
                                                  self['conditions']['temp'], reflect_dist)
 
                     # Apply the amplitude correction spectra to the correct PSD.
-                    psd_direct.loc[:, t] *= (np.abs(direct_abs) * direct_term).flatten()
-                    psd_reflect.loc[:, t] *= (np.abs(reflect_abs) * reflect_term).flatten()
+                    psd_direct.loc[:, t] *= direct_abs * np.abs(direct_term)
+                    psd_reflect.loc[:, t] *= reflect_abs * np.abs(reflect_term)
                     # Apply the phase correction spectra to the correct phase spectrograms.
-                    phase_direct.loc[:, t] += np.angle(direct_term).flatten()
-                    phase_reflect.loc[:, t] += np.angle(reflect_term).flatten()
+                    phase_direct.loc[:, t] += np.angle(direct_term)
+                    phase_reflect.loc[:, t] += np.angle(reflect_term)
 
                 # Add the direct signal to its list.
                 sig_direct[blade - 1] = broadband_synthesis(psd_direct, delta_phase=phase_direct,
