@@ -125,7 +125,7 @@ def broadband_synthesis(amplitude: pd.DataFrame | np.ndarray,
         delta_t = amplitude.columns[1] - amplitude.columns[0]
         stft = broadband_stft(delta_t, fs, window, overlap)
 
-    if not np.all(np.isclose(amplitude.index, stft.f, atol=1e-9)):
+    if amplitude.index.size != stft.f.size or not np.all(np.isclose(amplitude.index, stft.f, atol=1e-9)):
         amplitude_int = broadband_interpolation(amplitude, stft)
     else:
         amplitude_int = amplitude.copy(deep=True)
