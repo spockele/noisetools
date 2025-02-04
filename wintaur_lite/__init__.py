@@ -261,10 +261,10 @@ class WinTAurCase(wt.WinTAurCase):
 
                 # Add the direct signal to its list.
                 sig_direct[blade - 1] = broadband_synthesis(psd_direct, delta_phase=phase_direct,
-                                                            stft=stft, phase='zero')
+                                                            stft=stft, phase='zeros')
                 # Add the reflected signal to its list.
                 sig_reflect[blade - 1] = broadband_synthesis(psd_reflect, delta_phase=phase_reflect,
-                                                             stft=stft, phase='zero')
+                                                             stft=stft, phase='zeros')
 
             # Sum the signals of the blades to form the final signal.
             sig_final = np.sum(sig_direct, axis=0) + np.sum(sig_reflect, axis=0)
