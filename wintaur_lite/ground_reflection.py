@@ -55,7 +55,7 @@ def spherical_wave_correction(num_distance: int | float | complex | np.number | 
     """
     fsph = np.zeros(num_distance.shape, dtype=complex)
     # Filter out certain values of the numerical distance to avoid overflows. These were tested in the verification.
-    fltr = np.abs(np.real(num_distance)) <= 706 if filter_ver else np.ones(num_distance.shape, dtype=bool)
+    fltr = np.abs(np.real(num_distance)) < 26.5**2 if filter_ver else np.ones(num_distance.shape, dtype=bool)
 
     # Splitting the equation over two lines to isolate the error function in any problems.
     fsph[fltr] = 1j * np.sqrt(np.pi * num_distance[fltr]) * np.exp(-num_distance[fltr])
