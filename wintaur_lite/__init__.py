@@ -291,7 +291,7 @@ class WinTAurCase(wt.WinTAurCase):
             # Set the full wav path for this case.
             wav_path = self.base_wav_path + f'_mic{mic}.wav'
             # Write to a wav file.
-            spio.wavfile.write(wav_path, self['reconstruction']['fs'], sig_final)
+            spio.wavfile.write(wav_path, self['reconstruction']['fs'], sig_final.astype(np.float32))
 
             # Go to the next microphone position.
             mic += 1
