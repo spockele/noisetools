@@ -187,7 +187,7 @@ class WinTAurCase(wt.WinTAurCase):
         htc.output.add_sensor('aero', 'power', [])
         htc.output.add_sensor('aero', 'thrust', [])
         htc.output.add_sensor('aero', 'lambda', [])
-        htc.output.add_sensor('wind', 'free_wind', [0, 0, -self['hawc2_noise']['hub_height']])
+        htc.output.add_sensor('wind', 'free_wind', [1, 0, 0, -self['hawc2_noise']['hub_height']])
 
         # Save the htc file
         htc.save(htc_outpath)
