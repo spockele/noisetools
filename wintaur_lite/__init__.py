@@ -73,6 +73,14 @@ class WinTAurCase(wt.WinTAurCase):
         del htc.wind
         del htc.output
 
+        # Limit initial wind speed with a ramp up if necessary
+        wsp = min(round(self['hawc2_noise']['ws'], 3), 10.)
+        ramp_wsp = round(self['hawc2_noise']['ws'] - wsp, 3)
+
+        # Add 30 seconds for the wind speed ramp up.
+        if ramp_wsp > 0.:
+            self['hawc2_noise']['time'] = [t + 30. for t in self['hawc2_noise']['time']]
+
         # Add the simulation section.
         htc.add_section(section_name='simulation',
                         members={'time_stop': self['hawc2_noise']['time'][1],
@@ -96,7 +104,7 @@ class WinTAurCase(wt.WinTAurCase):
         # Redo the wind section with data relevant to current interval.
         htc.add_section(section_name='wind',
                         allow_duplicate=True,
-                        members={'wsp': round(self['hawc2_noise']['ws'], 3),
+                        members={'wsp': wsp,
                                  'density': round(self['conditions']['dens'], 3),
                                  'tint': round(self['hawc2_noise']['ti'] / 100., 5),
                                  'horizontal_input': 1,
@@ -109,6 +117,9 @@ class WinTAurCase(wt.WinTAurCase):
                                  'tower_shadow_method': tower_shadow_method,
                                  },
                         )
+
+        htc.wind.add_line(name='wind_ramp_abs',
+                          values=[15., 30., 0., ramp_wsp])
 
         # Add the tower shadow potential section again.
         # This is based on the tower_shadow_method variable in the base htc file.
