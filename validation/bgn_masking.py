@@ -74,6 +74,7 @@ def interval_select():
         bgn = bgn_interval[interval_name]
 
         for mic in mics[dte]:
+            print(mic)
             rec_wav = WavFile(f'validation/processed_data/rec_wav/{interval_name}_mic{mic}.wav')
             sim_wav = WavFile(f'validation/processed_data/sim_wav/{interval_name}_mic{mic}.wav')
             bgn_wav = WavFile(f'validation/processed_data/bgn_wav/{bgn}_mic{mic}.wav')
@@ -125,5 +126,26 @@ def run_sqat() -> None:
 
 if __name__ == '__main__':
     # bgn_to_wav
-    # interval_select()
-    run_sqat()
+    interval_select()
+    # run_sqat()
+
+    # base_path = os.path.abspath('validation/bgn_masking/')
+    # rec_path = os.path.join(base_path, 'rec_sqat')
+    # sim_path = os.path.join(base_path, 'sim_sqat')
+    # sim_bgn_path = os.path.join(base_path, 'sim_bgn_sqat')
+    #
+    # for fname in os.listdir(rec_path):
+    #     if 'specific' not in fname:
+    #         rec_sqat = pd.read_csv(os.path.join(rec_path, fname), index_col=0)
+    #         sim_sqat = pd.read_csv(os.path.join(sim_path, fname), index_col=0)
+    #         sim_bgn_sqat = pd.read_csv(os.path.join(sim_bgn_path, fname), index_col=0)
+    #
+    #         plt.figure(fname)
+    #         plt.plot(sim_sqat.loc[:, 'N'], alpha=0.5, label='sim')
+    #         plt.plot(rec_sqat.loc[:, 'N'], alpha=0.5, label='rec')
+    #         plt.plot(sim_bgn_sqat.loc[:, 'N'], alpha=0.5, label='sim_bgn')
+    #
+    #         plt.legend()
+    #         plt.grid()
+    #         plt.ylim(5, 30)
+    # plt.show()
