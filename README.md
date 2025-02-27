@@ -15,7 +15,7 @@ Technische Universiteit Delft hereby disclaims all copyright interest in the pro
 
 Henri Werij, Faculty of Aerospace Engineering, Technische Universiteit Delft.
 
-Copyright 2024 Josephine Pockelé
+Copyright 2025 Josephine Pockelé
 
 Licensed under the Apache License, Version 2.0 (the "License"); 
 you may not use this file except in compliance with the License. 
