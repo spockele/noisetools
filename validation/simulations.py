@@ -200,8 +200,6 @@ def run_ospl(dte: int,
     interval: int
         Interval number for the interval to simulate.
     """
-
-
     # Loop over the microphone numbers
     for mic in range(1, 8 + 1):
         print(mic)
