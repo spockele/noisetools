@@ -31,11 +31,10 @@ mpl.rc('font', **font)
 dte_interval = ((15, 0), (15, 1), (23, 0), (23, 1), (23, 2))
 
 
-if __name__ == '__main__':
-    # ntk_data_prep()
+def pre_selection():
     time_calibration = pd.read_csv('validation/processed_data/time_calibration.csv', index_col=[0, 1])
 
-    selection = pd.DataFrame(columns=['meas_id', 't_end', 'std', 'ws', 'ws bin'])
+    selection = pd.DataFrame(columns=['dte', 'interval', 't_end', 'std', 'ws', 'ws bin'])
     ti = 0
 
     for dte, interval in dte_interval:
@@ -60,11 +59,11 @@ if __name__ == '__main__':
         ws.loc[:, '30s rolling mean'] = ws.loc[:, 'ws_sonic_345'].rolling(int(roll_time / dt)).mean()
         ws.loc[:, '30s rolling mean bin'] = np.round(ws.loc[:, '30s rolling mean'])
         ws.loc[:, 'min of 30s rolling std'] = ws['30s rolling std'].iloc[
-            spsig.argrelmin(ws.loc[:, '30s rolling std'].to_numpy(), order=int(roll_time/dt))]
+            spsig.argrelmin(ws.loc[:, '30s rolling std'].to_numpy(), order=int(10./dt))]
 
         t_select = ws.index[ws['min of 30s rolling std'] <= threshold]
         for t in t_select:
-            selection.loc[ti] = [f'{dte}_interval{interval}', t, ws.loc[t, '30s rolling std'],
+            selection.loc[ti] = [dte, interval, t, ws.loc[t, '30s rolling std'],
                                  ws.loc[t, '30s rolling mean'], ws.loc[t, '30s rolling mean bin']]
             ti += 1
 
@@ -107,6 +106,12 @@ if __name__ == '__main__':
         ax2.set_ylabel('Wind Speed 30s rolling mean (m/s)')
         ax2.yaxis.label.set_color('tab:orange')
 
-        plt.show()
+        plt.savefig(f'validation/plots/{dte}_interval{interval}.png', dpi=600)
 
+    plt.show()
     selection.to_csv('validation/pre_selection.csv')
+
+
+if __name__ == '__main__':
+    pre_selection()
+
