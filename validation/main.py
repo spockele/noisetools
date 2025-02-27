@@ -15,11 +15,13 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from noisetools.wavfile import WavFile
 import matplotlib.pyplot as plt
 import matplotlib as mpl
 import scipy.signal as spsig
 import pandas as pd
 import numpy as np
+import os
 
 
 font = {'family' : 'Arial',
@@ -29,17 +31,17 @@ mpl.rc('font', **font)
 
 
 dte_interval = ((15, 0), (15, 1), (23, 0), (23, 1), (23, 2))
+time_calibration = pd.read_csv('validation/processed_data/time_calibration.csv', index_col=[0, 1])
 
 
 def pre_selection():
-    time_calibration = pd.read_csv('validation/processed_data/time_calibration.csv', index_col=[0, 1])
+    if not os.path.isdir('validation/selection'):
+        os.mkdir('validation/selection')
 
     selection = pd.DataFrame(columns=['dte', 'interval', 't_end', 'std', 'ws', 'ws bin'])
     ti = 0
 
     for dte, interval in dte_interval:
-        t0, t1 = time_calibration.loc[(dte, interval), :]
-
         interval_data = pd.read_csv(f'validation/processed_data/interval_data/{dte}_interval{interval}.csv',
                                     index_col=0)
 
@@ -106,12 +108,88 @@ def pre_selection():
         ax2.set_ylabel('Wind Speed 30s rolling mean (m/s)')
         ax2.yaxis.label.set_color('tab:orange')
 
-        plt.savefig(f'validation/plots/{dte}_interval{interval}.png', dpi=600)
+        plt.savefig(f'validation/selection/{dte}_interval{interval}.png', dpi=600)
 
     plt.show()
-    selection.to_csv('validation/pre_selection.csv')
+    selection.to_csv('validation/selection/pre_selection.csv')
+
+    selection.loc[:, 'delta ws'] = np.abs(selection['ws bin'] - selection['ws'])
+    selection.loc[:, 'clip severity'] = 0.
+
+    if not os.path.isdir('validation/selection/sim'):
+        os.mkdir('validation/selection/sim')
+
+    if not os.path.isdir('validation/selection/rec'):
+        os.mkdir('validation/selection/rec')
+
+    for idx_select in selection.index:
+        [dte, interval, t_end, _, _, ws_bin, _, _] = selection.loc[idx_select]
+        dte, interval, ws_bin = int(dte), int(interval), int(ws_bin)
+        fname = f'{dte}_{str(ws_bin).zfill(2)}_{interval}'
+
+        sim_rec = 'rec'
+        wav_path = f'validation/processed_data/{sim_rec}_wav'
+        selection_path = f'validation/selection/{sim_rec}'
+
+        t0 = time_calibration.loc[(dte, interval), 'start']
+
+        for mi, mic in enumerate({15: (6, 7, 2, 5), 23: (3, 4, 7, 2)}[dte]):
+            wav = WavFile(f'{wav_path}/{dte}_interval{interval}_mic{mic}.wav')
+
+            wav = wav.export(t0 + t_end - 30., t0 + t_end, f'{selection_path}/{fname}_iec{mi + 1}.wav',
+                             fs=48000, write=False)
+
+            wav_clips = (-1.0 > wav.wav_left) | (wav.wav_left > 1.0)
+            severity = np.trapezoid(np.abs(wav.wav_left[wav_clips]) - 1., wav.t[wav_clips])
+
+            print(idx_select, mi+1, severity)
+
+            selection.loc[idx_select, 'clip severity'] += severity
+
+    selection.loc[:, 'criterion'] = selection['clip severity'] + selection['delta ws']
+    selection.to_csv('validation/selection/pre_selection.csv')
+
+
+def segment_selection():
+    selection = pd.read_csv('validation/selection/pre_selection.csv', index_col=0,
+                            dtype={'dte': int, 'interval': int, 'ws bin': int})
+
+    selection.drop(9, axis='index', inplace=True)  # Unidentifiable hum.
+    selection.drop(10, axis='index', inplace=True)  # Propeller aircraft.
+    selection.drop(11, axis='index', inplace=True)  # Propeller aircraft.
+    selection.drop(41, axis='index', inplace=True)  # Crows.
+    selection.drop(22, axis='index', inplace=True)  # Bloody seagulls (Yoda would be proud).
+    selection.drop(27, axis='index', inplace=True)  # More seagulls.
+    selection.drop(19, axis='index', inplace=True)  # Something at the end.
+    selection.drop(38, axis='index', inplace=True)  # Propeller aircraft.
+    selection.drop(35, axis='index', inplace=True)  # Propeller aircraft.
+
+    selection = selection.loc[selection.groupby(['dte', 'ws bin'])['criterion'].idxmin()]
+    selection.to_csv('validation/selection/selection.csv')
+
+    for idx_select in selection.index:
+        dte, interval, t_end, _, _, ws_bin, *_ = selection.loc[idx_select]
+        dte, interval, ws_bin = int(dte), int(interval), int(ws_bin)
+        fname = f'{dte}_{str(ws_bin).zfill(2)}_{interval}'
+
+        t0 = time_calibration.loc[(dte, interval), 'start']
+
+        for sim_rec in ('sim', 'rec'):
+            wav_path = f'validation/processed_data/{sim_rec}_wav'
+            selection_path = f'validation/selection/{sim_rec}'
+
+            ts, te = t_end - 30., t_end
+
+            ts += t0 if sim_rec == 'rec' else 0.
+            te += t0 if sim_rec == 'rec' else 0.
+
+            for mi, mic in enumerate({15: (6, 7, 2, 5), 23: (3, 4, 7, 2)}[dte]):
+                wav = WavFile(f'{wav_path}/{dte}_interval{interval}_mic{mic}.wav')
+
+                wav.export(ts, te, f'{selection_path}/{fname}_iec{mi + 1}.wav',
+                           fs=48000, write=True)
 
 
 if __name__ == '__main__':
-    pre_selection()
-
+    # pre_selection()
+    segment_selection()
