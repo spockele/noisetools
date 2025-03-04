@@ -197,7 +197,7 @@ class WinTAurCase(wt.WinTAurCase):
         # Remove SPL output files, since they are not required for WinTAur Lite.
         if self['hawc2_noise']['rm_spl_files']:
             res_path = os.path.join(self.project_path, 'res')
-            spl_files = [fname for fname in os.listdir(res_path) if 'spl' in fname]
+            spl_files = [fname for fname in os.listdir(res_path) if 'spl' in fname and self.case_name in fname]
             for fname in spl_files:
                 os.remove(os.path.join(res_path, fname))
 
