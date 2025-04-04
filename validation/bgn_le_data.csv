@@ -1,0 +1,36 @@
+,bgn-23_07_iec1_sim_bgn_01-replays-left,bgn-23_07_iec1_sim_bgn_01-replays-right,bgn-23_07_iec1_sim_bgn_01-difference,bgn-23_07_iec1_sim_bgn_01-which,bgn-23_07_iec4_sim_bgn-replays-left,bgn-23_07_iec4_sim_bgn-replays-right,bgn-23_07_iec4_sim_bgn-difference,bgn-23_07_iec4_sim_bgn-which,bgn-15_07_iec1_sim_bgn_02-replays-left,bgn-15_07_iec1_sim_bgn_02-replays-right,bgn-15_07_iec1_sim_bgn_02-difference,bgn-15_07_iec1_sim_bgn_02-which,bgn-15_07_iec1_sim_bgn_01-replays-left,bgn-15_07_iec1_sim_bgn_01-replays-right,bgn-15_07_iec1_sim_bgn_01-difference,bgn-15_07_iec1_sim_bgn_01-which,bgn-23_07_iec1_sim_bgn_02-replays-left,bgn-23_07_iec1_sim_bgn_02-replays-right,bgn-23_07_iec1_sim_bgn_02-difference,bgn-23_07_iec1_sim_bgn_02-which,bgn-15_07_iec4_sim-replays-left,bgn-15_07_iec4_sim-replays-right,bgn-15_07_iec4_sim-difference,bgn-15_07_iec4_sim-which,bgn-15_07_iec1_sim_01-replays-left,bgn-15_07_iec1_sim_01-replays-right,bgn-15_07_iec1_sim_01-difference,bgn-15_07_iec1_sim_01-which,bgn-15_07_iec1_sim_02-replays-left,bgn-15_07_iec1_sim_02-replays-right,bgn-15_07_iec1_sim_02-difference,bgn-15_07_iec1_sim_02-which,bgn-23_07_iec1_sim_02-replays-left,bgn-23_07_iec1_sim_02-replays-right,bgn-23_07_iec1_sim_02-difference,bgn-23_07_iec1_sim_02-which,bgn-23_07_iec1_sim_01-replays-left,bgn-23_07_iec1_sim_01-replays-right,bgn-23_07_iec1_sim_01-difference,bgn-23_07_iec1_sim_01-which,bgn-23_07_iec4_sim-replays-left,bgn-23_07_iec4_sim-replays-right,bgn-23_07_iec4_sim-difference,bgn-23_07_iec4_sim-which,bgn-15_07_iec4_sim_bgn-replays-left,bgn-15_07_iec4_sim_bgn-replays-right,bgn-15_07_iec4_sim_bgn-difference,bgn-15_07_iec4_sim_bgn-which
+1,2,2,8,Left,1,1,8,Left,2,2,8,Left,2,1,7,Left,2,2,5,Left,2,2,8,Equally Annoying,2,2,8,Left,2,2,8,Left,2,2,7,Left,2,2,7,Left,2,2,8,Left,2,2,6,Equally Annoying
+2,1,2,6,Left,2,2,5,Left,2,1,6,Left,2,2,2,Left,2,1,5,Left,2,1,4,Left,2,2,3,Left,2,2,4,Left,2,2,5,Left,2,2,4,Left,2,2,7,Left,2,2,1,Left
+3,1,1,3,Left,1,1,4,Left,2,1,1,Left,2,2,2,Left,2,1,2,Left,1,1,0,Equally Annoying,1,1,1,Left,1,1,1,Left,1,1,1,Right,2,2,2,Left,2,1,2,Left,2,2,3,Left
+4,1,1,2,Equally Annoying,1,1,1,Left,1,1,1,Equally Annoying,2,2,3,Right,2,2,3,Right,2,1,4,Left,1,1,3,Left,1,1,3,Left,2,1,2,Left,2,1,2,Equally Annoying,1,1,3,Left,2,1,2,Left
+5,2,2,2,Right,2,2,1,Equally Annoying,2,2,4,Left,2,2,6,Left,2,2,4,Left,2,2,5,Right,2,2,1,Equally Annoying,2,2,2,Left,2,2,5,Right,2,2,2,Right,2,2,5,Right,2,2,2,Equally Annoying
+6,1,1,0,Equally Annoying,1,1,4,Left,1,1,1,Left,1,1,1,Right,2,1,0,Equally Annoying,1,1,4,Left,1,1,0,Equally Annoying,2,1,1,Left,1,1,2,Left,2,1,1,Left,1,1,2,Left,1,1,1,Right
+7,1,1,7,Right,1,1,2,Equally Annoying,1,1,2,Equally Annoying,1,1,4,Right,1,1,8,Right,1,1,8,Right,1,1,8,Right,2,2,8,Right,1,1,7,Right,1,1,4,Right,1,1,2,Equally Annoying,1,1,0,Equally Annoying
+8,2,2,7,Right,1,1,2,Equally Annoying,1,1,8,Left,2,1,8,Left,1,1,3,Equally Annoying,2,2,3,Right,1,1,3,Left,1,1,7,Right,2,1,6,Left,1,1,8,Left,2,1,4,Left,2,2,6,Left
+9,2,2,6,Left,2,2,7,Left,2,1,4,Left,1,1,5,Left,2,1,6,Left,2,1,7,Left,2,1,5,Left,2,1,7,Left,1,1,6,Left,1,1,7,Left,1,1,6,Left,2,2,2,Left
+10,1,1,6,Left,1,1,6,Left,1,1,3,Left,1,1,6,Left,1,1,6,Left,2,1,8,Left,1,1,7,Left,1,1,7,Left,1,1,8,Left,1,1,5,Left,1,1,7,Left,1,1,1,Equally Annoying
+11,2,2,3,Left,2,2,0,Equally Annoying,1,1,1,Left,2,2,1,Left,1,1,1,Left,2,2,1,Left,2,1,2,Left,1,1,1,Left,1,1,2,Left,2,2,3,Left,2,1,2,Left,2,2,1,Right
+12,2,1,2,Left,1,1,2,Right,1,1,3,Right,1,1,2,Right,1,1,2,Right,2,1,0,Equally Annoying,2,1,2,Right,1,1,2,Right,1,1,0,Equally Annoying,2,1,1,Right,1,1,1,Right,2,2,3,Right
+13,2,1,6,Left,1,1,4,Left,1,1,5,Left,2,2,3,Left,1,1,7,Left,1,1,6,Left,1,1,4,Left,1,1,4,Left,1,1,6,Left,1,1,6,Left,2,1,4,Left,2,1,5,Left
+14,2,2,8,Left,1,1,7,Left,2,2,7,Left,1,1,6,Left,1,1,8,Left,1,1,9,Left,1,1,6,Left,1,1,7,Left,1,1,8,Left,1,1,8,Left,1,1,7,Left,2,2,2,Equally Annoying
+15,2,1,7,Left,1,1,6,Right,1,1,1,Equally Annoying,2,1,5,Left,1,1,7,Left,1,1,7,Left,1,1,8,Left,1,1,7,Left,1,1,2,Left,1,1,4,Left,1,1,7,Left,1,1,4,Left
+16,1,1,5,Equally Annoying,1,1,4,Equally Annoying,1,1,4,Equally Annoying,2,2,6,Equally Annoying,2,2,6,Right,1,1,7,Right,1,1,4,Equally Annoying,2,2,4,Equally Annoying,2,2,8,Right,1,1,3,Equally Annoying,1,1,7,Right,2,2,7,Right
+17,2,2,1,Right,1,1,4,Left,2,2,3,Left,2,2,1,Equally Annoying,1,1,3,Left,1,1,1,Left,1,1,0,Equally Annoying,1,1,2,Left,2,2,2,Left,1,1,2,Left,1,1,3,Left,2,2,0,Equally Annoying
+18,2,2,3,Left,2,2,3,Left,2,2,3,Left,2,2,0,Equally Annoying,2,2,4,Left,2,2,1,Equally Annoying,1,1,3,Left,2,2,1,Equally Annoying,2,2,5,Left,2,2,6,Left,2,2,3,Left,2,2,0,Equally Annoying
+19,1,1,7,Left,2,1,8,Left,2,2,7,Left,1,1,5,Equally Annoying,2,2,7,Right,1,1,3,Equally Annoying,1,1,3,Left,2,2,7,Right,1,1,8,Left,2,1,8,Left,2,2,3,Left,1,1,5,Equally Annoying
+20,1,2,4,Left,2,2,5,Left,2,2,7,Left,1,1,4,Left,2,2,2,Left,2,2,7,Left,1,1,7,Left,1,1,5,Left,2,1,6,Left,1,1,6,Left,1,1,6,Left,2,2,1,Equally Annoying
+21,1,1,6,Left,1,1,6,Left,1,1,5,Left,2,1,7,Left,1,1,5,Left,1,1,2,Left,1,1,6,Left,1,1,6,Left,1,1,7,Left,1,1,5,Left,2,2,6,Left,1,1,8,Left
+22,2,1,1,Equally Annoying,1,1,5,Equally Annoying,1,1,3,Right,1,1,7,Left,1,1,9,Left,1,1,1,Equally Annoying,1,1,7,Left,1,1,5,Left,1,1,6,Left,1,1,5,Left,1,1,7,Left,1,1,1,Equally Annoying
+23,1,1,5,Right,2,1,3,Right,1,1,4,Equally Annoying,1,1,3,Equally Annoying,2,1,3,Right,1,1,8,Right,1,1,8,Equally Annoying,1,1,5,Equally Annoying,1,1,3,Equally Annoying,1,1,8,Right,2,1,3,Right,2,1,3,Right
+24,2,2,2,Right,2,2,2,Right,2,2,1,Left,2,2,1,Right,2,2,2,Right,2,2,5,Right,2,2,2,Right,2,2,1,Right,2,2,3,Right,2,2,3,Left,2,2,3,Left,2,2,0,Equally Annoying
+25,2,2,2,Equally Annoying,2,2,3,Left,1,1,4,Right,2,2,5,Left,2,2,5,Right,2,2,4,Left,1,1,4,Left,2,2,2,Equally Annoying,1,1,5,Left,2,2,2,Right,1,1,4,Right,2,2,4,Left
+26,1,1,4,Left,1,1,6,Left,2,1,1,Left,1,1,4,Left,2,2,4,Left,1,1,7,Left,1,1,7,Left,1,1,7,Left,1,1,5,Left,2,2,3,Left,2,2,4,Left,2,2,0,Right
+27,2,2,2,Left,1,1,1,Left,2,2,1,Left,2,2,1,Left,2,2,2,Left,2,2,1,Left,1,1,1,Left,2,2,2,Left,2,2,1,Left,2,2,1,Left,2,2,2,Left,2,2,1,Left
+28,2,2,7,Left,2,2,2,Equally Annoying,2,2,3,Left,2,2,7,Equally Annoying,2,2,6,Right,2,1,6,Right,2,1,7,Right,2,2,5,Left,2,2,6,Left,2,2,6,Right,1,1,6,Left,2,2,5,Right
+29,2,2,5,Left,2,2,2,Equally Annoying,2,2,6,Left,2,2,5,Equally Annoying,2,2,7,Left,2,2,5,Left,2,2,7,Left,2,2,5,Left,2,2,4,Left,2,2,5,Left,2,2,7,Left,2,2,7,Left
+30,2,2,4,Left,2,2,4,Left,1,2,3,Left,2,1,2,Left,2,2,3,Left,2,2,5,Left,1,1,4,Left,1,1,4,Left,1,2,3,Left,1,1,4,Left,2,2,4,Left,2,2,2,Right
+31,1,1,5,Right,1,1,5,Right,2,2,6,Right,2,1,3,Right,2,2,4,Equally Annoying,2,2,6,Right,2,2,4,Right,2,2,5,Right,2,2,6,Right,1,1,5,Right,2,2,5,Right,2,2,6,Right
+32,1,1,5,Left,1,1,7,Left,1,1,6,Left,1,1,4,Equally Annoying,1,1,3,Left,1,1,7,Left,1,1,6,Left,2,2,4,Left,2,2,4,Left,1,1,4,Equally Annoying,1,1,4,Left,1,1,5,Left
+33,2,1,5,Left,1,1,3,Left,2,2,7,Left,2,1,4,Left,1,1,5,Left,2,1,7,Left,1,1,7,Left,1,1,8,Left,2,2,4,Left,2,2,3,Left,2,2,3,Left,2,2,2,Right
+34,2,2,8,Left,1,1,6,Left,2,2,8,Left,1,1,2,Left,2,2,4,Left,2,2,6,Left,1,1,8,Left,1,2,9,Left,2,2,7,Left,2,2,9,Left,2,1,7,Left,2,2,3,Equally Annoying
+35,1,1,4,Equally Annoying,2,1,2,Equally Annoying,1,1,3,Equally Annoying,1,1,4,Right,1,1,5,Right,1,1,6,Right,1,1,4,Right,1,1,5,Equally Annoying,2,2,5,Right,2,2,4,Right,1,1,3,Equally Annoying,1,1,4,Right
