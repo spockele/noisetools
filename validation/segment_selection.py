@@ -147,15 +147,15 @@ def segment_selection():
     selection = pd.read_csv('validation/selection/pre_selection.csv', index_col=0,
                             dtype={'dte': int, 'interval': int, 'ws bin': int})
 
-    selection.drop(9, axis='index', inplace=True)  # Unidentifiable hum.
+    selection.drop(9, axis='index', inplace=True)  # Unidentifiable hum (probably the aircraft).
     selection.drop(10, axis='index', inplace=True)  # Propeller aircraft.
     selection.drop(11, axis='index', inplace=True)  # Propeller aircraft.
-    selection.drop(41, axis='index', inplace=True)  # Crows.
+    selection.drop(19, axis='index', inplace=True)  # Something at the end.
     selection.drop(22, axis='index', inplace=True)  # Bloody seagulls (Yoda would be proud).
     selection.drop(27, axis='index', inplace=True)  # More seagulls.
-    selection.drop(19, axis='index', inplace=True)  # Something at the end.
-    selection.drop(38, axis='index', inplace=True)  # Propeller aircraft.
     selection.drop(35, axis='index', inplace=True)  # Propeller aircraft.
+    selection.drop(38, axis='index', inplace=True)  # Propeller aircraft.
+    selection.drop(41, axis='index', inplace=True)  # Crows.
 
     selection = selection.loc[selection.groupby(['dte', 'ws bin'])['criterion'].idxmin()]
     selection.to_csv('validation/selection/selection.csv')

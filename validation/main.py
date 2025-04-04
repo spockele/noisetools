@@ -15,17 +15,14 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import matplotlib as mpl
-
-
-font = {'family' : 'Arial',
-        'weight' : 'normal',
-        'size'   : 10}
-mpl.rc('font', **font)
-
-
-dte_interval = ((15, 0), (15, 1), (23, 0), (23, 1), (23, 2))
+from noisetools.pysqat import PySQAT
+import os
 
 
 if __name__ == '__main__':
-    pass
+    sqat = PySQAT()
+    sqat.process_directory_pa(os.path.abspath('validation/selection/rec'), 'zwicker1999')
+    sqat.process_directory_pa(os.path.abspath('validation/selection/sim'), 'zwicker1999')
+    sqat.process_directory_pa(os.path.abspath('validation/selection/bgn'), 'zwicker1999')
+    sqat.process_directory_pa(os.path.abspath('validation/selection/sim_bgn'), 'zwicker1999')
+    sqat.stop_sqat()
