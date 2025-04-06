@@ -101,16 +101,14 @@ def sqm_result_plots():
 
     for metric in ('Lpa', 'Ln', 'Lr'):
         ylim = {'PA': [-4, 8], 'Lpa': [-.75, 2.75], 'Ln': [-2.5, 8.5], 'R': [-.02, .03], 'Lr': [-1.25, 3.25]}[metric]
-        ylabel = {'PA': 'PA', 'Lpa': '10 $\\cdot$ log$_{_{10}}$(10 $\\cdot$ PA$_{_{mean}}$ (-))',
+        ylabel = {'PA': 'PA', 'Lpa': '10 $\\cdot$ log$_{_{10}}$(10 $\\cdot$ PA$_{_{mean}}$) (-)',
                   'Ln': 'L$_{_{N,mean}}$ (phon)',
                   'R': 'R', 'Lr': '10 $\\cdot$ log$_{_{10}}$(10 $\\cdot$ R$_{_{mean}}$) (-)'}[metric]
-        bgn_metric = f'{metric} bgn mean'
 
         plt.figure(f'{metric} vs {x_metric}', figsize=(9.6, 4.8))
         print(f'{metric} vs {x_metric}')
 
         for di, secondary_dte in enumerate((23, 15)):
-
             y_1 = (df[f'{metric} rec mean'] - df[f'{metric} sim mean']).to_numpy().reshape((-1, 1))
             y_2 = (df[f'{metric} rec mean'] - df[f'{metric} sim_bgn mean']).to_numpy().reshape((-1, 1))
 
@@ -209,7 +207,6 @@ def sqm_result_plots():
         plt.legend(loc='center left', bbox_to_anchor=(1, .5))
         plt.xlim(*xlim)
         plt.ylim(*ylim)
-        # plt.yticks(ticks=plt.yticks()[0], labels=plt.yticks()[0].astype(float))
         plt.xlabel(xlabel)
         plt.ylabel(f'$\\Delta${ylabel}')
         plt.subplots_adjust(.09, .13, .8, .98)
@@ -220,6 +217,99 @@ def sqm_result_plots():
     plt.show()
 
 
+def le_data_analysis():
+    sqm_res = pd.read_csv('validation/selection/sqm_res.csv', index_col=[0, 1, 2], dtype=float)
+    le_res = pd.read_csv('validation/bgn_le_data.csv', index_col=0)
+
+    sqm_res.loc[:, 'dPA sim'] = sqm_res[f'Lpa rec mean'] - sqm_res[f'Lpa sim mean']
+    sqm_res.loc[:, 'dPA sim_bgn'] = sqm_res[f'Lpa rec mean'] - sqm_res[f'Lpa sim_bgn mean']
+
+    sqm_res.loc[:, 'dLn sim'] = sqm_res[f'Ln rec mean'] - sqm_res[f'Ln sim mean']
+    sqm_res.loc[:, 'dLn sim_bgn'] = sqm_res[f'Ln rec mean'] - sqm_res[f'Ln sim_bgn mean']
+
+    sqm_res.loc[:, 'dLr sim'] = sqm_res[f'Lr rec mean'] - sqm_res[f'Lr sim mean']
+    sqm_res.loc[:, 'dLr sim_bgn'] = sqm_res[f'Lr rec mean'] - sqm_res[f'Lr sim_bgn mean']
+
+    le_sqm_res = pd.DataFrame(index=pd.MultiIndex.from_arrays([[], []], names=['pos', 'dte']),
+                              columns=['LE sim mean', 'LE sim std', 'LE sim_bgn mean', 'LE sim_bgn std',
+                                       'LE sim consistency mean', 'LE sim consistency std',
+                                       'LE sim_bgn consistency mean', 'LE sim_bgn consistency std'
+                                       'dPA sim', 'dPA sim_bgn', 'dLn sim', 'dLn sim_bgn', 'dLr sim', 'dLr sim_bgn', ],
+                              dtype=float
+                              )
+    sqm_cols = ['dPA sim', 'dPA sim_bgn', 'dLn sim', 'dLn sim_bgn', 'dLr sim', 'dLr sim_bgn', ]
+
+    nr = 35
+    which_map = {'Left': 1, 'Right': -1, 'Equally Annoying': 0}
+
+    cases = ((15, 7, 1), (15, 7, 4), (23, 7, 1), (23, 7, 4))
+
+    for (dte, ws, pos) in cases:
+        case_name = f'{dte}_{str(ws).zfill(2)}_iec{pos}'
+        le_sqm_res.loc[(pos, dte), sqm_cols] = sqm_res.loc[(pos, dte, ws), sqm_cols]
+
+        for sim_bgn in ('sim', 'sim_bgn'):
+            if pos == 1:
+                vals = np.zeros((nr, 2))
+                for ri, rep in enumerate(('01', '02')):
+                    difference_col = f'bgn-{case_name}_{sim_bgn}_{rep}-difference'
+                    which_col = f'bgn-{case_name}_{sim_bgn}_{rep}-which'
+
+                    diff = le_res[difference_col].to_numpy()
+                    which = le_res[which_col].map(which_map).to_numpy()
+                    vals[:, ri] = which * diff
+
+                consistency = np.abs(vals[:, 0] - vals[:, 1])
+                le_sqm_res.loc[(pos, dte), f'LE {sim_bgn} consistency mean'] = np.mean(consistency)
+                le_sqm_res.loc[(pos, dte), f'LE {sim_bgn} consistency std'] = np.std(consistency)
+
+            else:
+                difference_col = f'bgn-{case_name}_{sim_bgn}-difference'
+                which_col = f'bgn-{case_name}_{sim_bgn}-which'
+
+                diff = le_res[difference_col].to_numpy().astype(float)
+                which = le_res[which_col].map(which_map).to_numpy().astype(float)
+                vals = which * diff
+
+            le_sqm_res.loc[(pos, dte), f'LE {sim_bgn} mean'] = np.mean(vals)
+            le_sqm_res.loc[(pos, dte), f'LE {sim_bgn} std'] = np.std(vals)
+
+    plt.figure('Lpa vs LE', figsize=(7.2, 4.8))
+    plt.errorbar(x=le_sqm_res.loc[(slice(None), 15), 'LE sim mean'],
+                 xerr=le_sqm_res.loc[(slice(None), 15), 'LE sim std'] / np.sqrt(nr),
+                 y=le_sqm_res.loc[(slice(None), 15), 'dPA sim'],
+                 color=viridis(.2), fmt='^', capsize=4)
+    plt.errorbar(x=le_sqm_res.loc[(slice(None), 15), 'LE sim_bgn mean'],
+                 xerr=le_sqm_res.loc[(slice(None), 15), 'LE sim_bgn std'] / np.sqrt(nr),
+                 y=le_sqm_res.loc[(slice(None), 15), 'dPA sim_bgn'],
+                 color=viridis(.8), fmt='^', capsize=4)
+    plt.errorbar(x=le_sqm_res.loc[(slice(None), 23), 'LE sim mean'],
+                 xerr=le_sqm_res.loc[(slice(None), 23), 'LE sim std'] / np.sqrt(nr),
+                 y=le_sqm_res.loc[(slice(None), 23), 'dPA sim'],
+                 color=viridis(.2), fmt='v', capsize=4)
+    plt.errorbar(x=le_sqm_res.loc[(slice(None), 23), 'LE sim_bgn mean'],
+                 xerr=le_sqm_res.loc[(slice(None), 23), 'LE sim_bgn std'] / np.sqrt(nr),
+                 y=le_sqm_res.loc[(slice(None), 23), 'dPA sim_bgn'],
+                 color=viridis(.8), fmt='v', capsize=4)
+    plt.ylim(-.75, 2.75)
+
+    plt.errorbar(-1000, -1000, xerr=1, fmt='k^', capsize=4, label='15 Oct.')
+    plt.errorbar(-1000, -1000, xerr=1, fmt='kv', capsize=4, label='23 Oct.')
+    plt.plot(-1000, -1000, 'o', color=viridis(.2), label='No BGN')
+    plt.plot(-1000, -1000, 'o', color=viridis(.8), label='With BGN')
+
+    plt.subplots_adjust(.13, .13, .73, .98)
+    plt.legend(loc='center left', bbox_to_anchor=(1, .5))
+    plt.xlim(-.75, 3.75)
+    plt.xlabel('Difference Rating (-)')
+    plt.ylim(-.75, 2.75)
+    plt.ylabel('$\\Delta$10 $\\cdot$ log$_{_{10}}$(10 $\\cdot$ PA$_{_{mean}}$) (-)')
+    plt.grid()
+
+    plt.show()
+
+
 if __name__ == '__main__':
-    collect_sqm_data()
-    sqm_result_plots()
+    # collect_sqm_data()
+    # sqm_result_plots()
+    le_data_analysis()
