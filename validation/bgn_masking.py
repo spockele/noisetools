@@ -233,7 +233,7 @@ def le_data_analysis():
     le_sqm_res = pd.DataFrame(index=pd.MultiIndex.from_arrays([[], []], names=['pos', 'dte']),
                               columns=['LE sim mean', 'LE sim std', 'LE sim_bgn mean', 'LE sim_bgn std',
                                        'LE sim consistency mean', 'LE sim consistency std',
-                                       'LE sim_bgn consistency mean', 'LE sim_bgn consistency std'
+                                       'LE sim_bgn consistency mean', 'LE sim_bgn consistency std',
                                        'dPA sim', 'dPA sim_bgn', 'dLn sim', 'dLn sim_bgn', 'dLr sim', 'dLr sim_bgn', ],
                               dtype=float
                               )
@@ -273,6 +273,8 @@ def le_data_analysis():
 
             le_sqm_res.loc[(pos, dte), f'LE {sim_bgn} mean'] = np.mean(vals)
             le_sqm_res.loc[(pos, dte), f'LE {sim_bgn} std'] = np.std(vals)
+
+    le_sqm_res.to_csv('validation/selection/le_sqm_res.csv')
 
     plt.figure('Lpa vs LE', figsize=(7.2, 4.8))
     plt.errorbar(x=le_sqm_res.loc[(slice(None), 15), 'LE sim mean'],
