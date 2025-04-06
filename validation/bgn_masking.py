@@ -5,102 +5,14 @@ import matplotlib.pyplot as plt
 import scipy.stats as spstat
 import pandas as pd
 import numpy as np
-import os
 
-
-mic_fs = {15: 50000, 23: 25000, }
-dte_interval = ((15, 0), (15, 1), (23, 0), (23, 1), (23, 2))
 
 plt.rcParams['font.family'] = 'Times New Roman'
 plt.rcParams['font.size'] = 16
 viridis = plt.get_cmap()
 
 
-def bgn_to_wav():
-    with open('validation/processed_data/bgn_intervals.dat') as f:
-        lines = f.readlines()
-
-    for line in lines:
-        interval, tim_files = line.split(':')
-        tim_files = tim_files.split(',')[:-1]
-
-        if not tim_files:
-            continue
-
-        dte = int(interval[:2])
-        fs = mic_fs[dte]
-
-        mic_df = []
-
-        for file in tim_files:
-            dat = np.fromfile(f'validation/NTK_{dte}Oct2015/Mic_data_calib/{file}', dtype=np.float32).reshape((-1, 8))
-            mic_df.append(dat)
-
-        mic_df = pd.DataFrame(np.concatenate(mic_df), columns=range(1, 9))
-
-        for mic in range(1, 9):
-            wavfile = WavFile(f'validation/processed_data/bgn_wav/{interval}_mic{mic}.wav',
-                              wav=mic_df.loc[:, mic].to_numpy().flatten(),
-                              fs=fs)
-
-            wavfile.write()
-
-
-def interval_select():
-    if not os.path.isdir('validation/selection/bgn'):
-        os.mkdir('validation/selection/bgn')
-    if not os.path.isdir('validation/selection/sim_bgn'):
-        os.mkdir('validation/selection/sim_bgn')
-
-    # Match BGN intervals with simulation intervals.
-    bgn_interval = {'15_interval0': '15_interval00',
-                    '15_interval1': '15_interval01',
-                    '23_interval0': '23_interval00',
-                    '23_interval1': '23_interval01',
-                    '23_interval2': '23_interval12',
-                    }
-
-    bgn_select = {'15_interval00': (330, 360),  # 5:30-6:00
-                  '15_interval01': (450, 480),  # 7:30-8:00
-                  '23_interval00': (165, 195),  # 2:45-3:15
-                  '23_interval01': (420, 450),  # 7:00-7:30
-                  '23_interval12': (420, 450),  # 7:00-7:30
-                  }
-
-    mics = {15: (6, 7, 2, 5), 23: (3, 4, 7, 2)}
-
-    for fname in os.listdir('validation/selection/sim'):
-        if fname.endswith('.wav'):
-            dte = int(fname[:2])
-            interval = int(fname[6:7])
-            pos = int(fname[-5:-4])
-            print(fname, dte, interval, pos)
-
-            interval_name = f'{dte}_interval{interval}'
-            bgn = bgn_interval[interval_name]
-
-            mic = mics[dte][pos - 1]
-
-            bgn_wav = WavFile(f'validation/processed_data/bgn_wav/{bgn}_mic{mic}.wav')
-
-            bgn_wav = bgn_wav.export(bgn_select[bgn][0], bgn_select[bgn][1],
-                                     f'validation/selection/bgn/{interval_name}_iec{pos}.wav')
-            bgn_wav.resample(48000)
-            bgn_wav.write()
-
-            sim_wav = WavFile(f'validation/selection/sim/{fname}')
-            if sim_wav.length < bgn_wav.length:
-                bgn_wav = bgn_wav.export(sim_wav.t[0], sim_wav.t[-1])
-
-            sim_bgn_path = f'validation/selection/sim_bgn/{fname}'
-            sim_bgn_wav = sim_wav + bgn_wav
-            sim_bgn_wav.write(filename=sim_bgn_path)
-
-
-if __name__ == '__main__':
-    # bgn_to_wav()
-    # interval_select()
-
+def collect_sqm_data():
     selection = pd.read_csv('validation/selection/selection.csv', index_col=0)
     ts = 1.
 
@@ -174,6 +86,12 @@ if __name__ == '__main__':
                 df.loc[idx, 'Lr sim mean'] = 10 * np.log10(10 * sqat_sim.loc[ts:, 'R'].mean())
                 df.loc[idx, 'Lr sim_bgn mean'] = 10 * np.log10(10 * sqat_sim_bgn.loc[ts:, 'R'].mean())
                 df.loc[idx, 'Lr bgn mean'] = 10 * np.log10(10 * sqat_bgn.loc[ts:, 'R'].mean())
+
+    df.to_csv('validation/selection/sqm_res.csv')
+
+
+def sqm_result_plots():
+    df = pd.read_csv('validation/selection/sqm_res.csv', index_col=[0, 1, 2])
 
     x_metric = 'snra'
     dx = 0.05
@@ -300,3 +218,8 @@ if __name__ == '__main__':
         print()
 
     plt.show()
+
+
+if __name__ == '__main__':
+    collect_sqm_data()
+    sqm_result_plots()
