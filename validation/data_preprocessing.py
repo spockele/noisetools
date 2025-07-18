@@ -388,3 +388,32 @@ if __name__ == '__main__':
 
     # Store the time calibration.
     time_calibration.to_csv('validation/processed_data/time_calibration.csv')
+
+    # ==================================================================================================================
+    # Conversion of BGN data to wav files.
+    # ==================================================================================================================
+    for line in lines:
+        interval, tim_files = line.split(':')
+        tim_files = tim_files.split(',')[:-1]
+
+        if not tim_files:
+            continue
+
+        dte = int(interval[:2])
+        fs = mic_fs[dte]
+
+        mic_df = []
+
+        for file in tim_files:
+            dat = np.fromfile(f'validation/NTK_{dte}Oct2015/Mic_data_calib/{file}', dtype=np.float32).reshape(
+                (-1, 8))
+            mic_df.append(dat)
+
+        mic_df = pd.DataFrame(np.concatenate(mic_df), columns=range(1, 9))
+
+        for mic in range(1, 9):
+            wavfile = WavFile(f'validation/processed_data/bgn_wav/{interval}_mic{mic}.wav',
+                              wav=mic_df.loc[:, mic].to_numpy().flatten(),
+                              fs=fs)
+
+            wavfile.write()
