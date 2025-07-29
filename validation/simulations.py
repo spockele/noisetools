@@ -88,3 +88,9 @@ def run_validation_simulation(dte: int,
     for fname in os.listdir('ntk500-41/wav'):
         if f'{dte}_interval{interval}' in fname and fname.endswith('.wav'):
             shutil.copy(f'ntk500-41/wav/{fname}', f'validation/processed_data/sim_wav/{fname}')
+
+
+if __name__ == '__main__':
+    for dt, interv in ((15, 0), (15, 1), (23, 0), (23, 1), (23, 2)):
+        print(dt, interv)
+        run_validation_simulation(dt, interv)
