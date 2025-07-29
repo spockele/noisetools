@@ -1,1 +1,0 @@
-.\.venv\Scripts\python.exe .\validation\main.py
