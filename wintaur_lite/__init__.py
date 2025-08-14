@@ -217,7 +217,7 @@ class WinTAurCase(wt.WinTAurCase):
         mic = 1
         while os.path.exists(h2.fname_hawc2_noise_psd(self.project_path, self.case_name, mic)):
             # Set up the random number generator
-            rng = np.random.default_rng(123456)
+            rng = np.random.default_rng(self['reconstruction']['seed'])
             print(f'\tAuralising noise for observer position {mic}.')
             # Load the noise file.
             h2_noise, h2_info, obs_pos = h2.read_hawc2_noise_psd(self.project_path, self.case_name, mic)
@@ -231,67 +231,83 @@ class WinTAurCase(wt.WinTAurCase):
             sig_direct = np.empty((3, expected_signal_length))
             sig_reflect = np.empty((3, expected_signal_length))
 
-            # Loop over the three blades
-            for blade in (1, 2, 3):
-                # Extract the specific PSD for this blade
-                psd = h2.extract_hawc2_noise(h2_noise, f'Blade {blade}', 'All')
-                # Extract the azimuth angle time series for this blade.
-                azim = np.radians(h2_info.loc[:, f'azim {blade} (deg)'])
+            # Create the list of noise generation mechanisms to auralise.
+            if self["reconstruction"]["mech"] == 'Full':
+                # Tip noise is not auralised, since it is not calculated in HAWC2.
+                mechanisms = ['All', 'TI', 'TE', 'ST', ]
+            else:
+                mechanisms = [self["reconstruction"]["mech"], ]
+            # Set variable to print noise generation mechanism when more than 1 are auralised.
+            mechanism_print = len(mechanisms) > 1
 
-                # Set up the stft beforehand, based on how the broadband synthesis does it.
-                stft = broadband_stft(psd.columns[1] - psd.columns[0],
-                                      fs=self['reconstruction']['fs'],
-                                      overlap=self['reconstruction']['overlap'])
+            # Loop over the selected noise generation mechanisms.
+            for mechanism in mechanisms:
+                if mechanism_print:
+                    print(f'\t - {mechanism} noise')
+                # Loop over the three blades
+                for blade in (1, 2, 3):
+                    # Extract the specific PSD for this blade
+                    psd = h2.extract_hawc2_noise(h2_noise, f'Blade {blade}', mechanism)
+                    # Extract the azimuth angle time series for this blade.
+                    azim = np.radians(h2_info.loc[:, f'azim {blade} (deg)'])
 
-                # Interpolate the HAWC2 output to the required frequency resolution.
-                psd_direct: pd.DataFrame = np.sqrt(broadband_interpolation(psd, stft))
-                # Generate the random phase for the transmitted signal.
-                phase_direct = pd.DataFrame(broadband_phase(psd_direct.shape, phase='random', rng=rng),
-                                            index=psd_direct.index, columns=psd_direct.columns)
+                    # Set up the stft beforehand, based on how the broadband synthesis does it.
+                    stft = broadband_stft(psd.columns[1] - psd.columns[0],
+                                          fs=self['reconstruction']['fs'],
+                                          overlap=self['reconstruction']['overlap'])
 
-                # Make a deep copy of the PSD and phase for the reflected signal.
-                psd_reflect = psd_direct.copy(deep=True)
-                phase_reflect = phase_direct.copy(deep=True)
+                    # Interpolate the HAWC2 output to the required frequency resolution.
+                    psd_direct: pd.DataFrame = np.sqrt(broadband_interpolation(psd, stft))
+                    # Generate the random phase for the transmitted signal.
+                    phase_direct = pd.DataFrame(broadband_phase(psd_direct.shape, phase='random', rng=rng),
+                                                index=psd_direct.index, columns=psd_direct.columns)
 
-                # Set the source point at 85% of the blade radius.
-                x = h2_info.loc[:, 'hub x (m)'] - .85 * h2_info.loc[:, 'r (m)'] * np.sin(azim)
-                y = h2_info.loc[:, 'hub y (m)']
-                z = h2_info.loc[:, 'hub z (m)'] - .85 * h2_info.loc[:, 'r (m)'] * np.cos(azim)
+                    # Make a deep copy of the PSD and phase for the reflected signal.
+                    psd_reflect = psd_direct.copy(deep=True)
+                    phase_reflect = phase_direct.copy(deep=True)
 
-                # Loop over the time dimension.
-                for t in h2_info.index:
-                    # Set the source position.
-                    src_pos = np.array((x.loc[t], y.loc[t], z.loc[t])).flatten()
-                    # Calculate the ground reflection for this timestep
-                    direct_term, reflect_term, direct_dist, reflect_dist = gnd_reflection(
-                        stft.f, sigma_e_dict[self['conditions']['grnd']], src_pos, np.array(obs_pos))
-                    # Calculate the direct and reflected atmospheric absorption
-                    direct_abs = atm_absorption(stft.f, self['conditions']['humi'], self['conditions']['pres'],
-                                                self['conditions']['temp'], direct_dist)
-                    reflect_abs = atm_absorption(stft.f, self['conditions']['humi'], self['conditions']['pres'],
-                                                 self['conditions']['temp'], reflect_dist)
+                    # Set the source point at 85% of the blade radius.
+                    x = h2_info.loc[:, 'hub x (m)'] - .85 * h2_info.loc[:, 'r (m)'] * np.sin(azim)
+                    y = h2_info.loc[:, 'hub y (m)']
+                    z = h2_info.loc[:, 'hub z (m)'] - .85 * h2_info.loc[:, 'r (m)'] * np.cos(azim)
 
-                    # Apply the amplitude correction spectra to the correct PSD.
-                    psd_direct.loc[:, t] *= direct_abs * np.abs(direct_term)
-                    psd_reflect.loc[:, t] *= reflect_abs * np.abs(reflect_term)
-                    # Apply the phase correction spectra to the correct phase spectrograms.
-                    phase_direct.loc[:, t] += np.angle(direct_term)
-                    phase_reflect.loc[:, t] += np.angle(reflect_term)
+                    # Loop over the time dimension.
+                    for t in h2_info.index:
+                        # Set the source position.
+                        src_pos = np.array((x.loc[t], y.loc[t], z.loc[t])).flatten()
+                        # Calculate the ground reflection for this timestep
+                        direct_term, reflect_term, direct_dist, reflect_dist = gnd_reflection(
+                            stft.f, sigma_e_dict[self['conditions']['grnd']], src_pos, np.array(obs_pos))
+                        # Calculate the direct and reflected atmospheric absorption
+                        direct_abs = atm_absorption(stft.f, self['conditions']['humi'], self['conditions']['pres'],
+                                                    self['conditions']['temp'], direct_dist)
+                        reflect_abs = atm_absorption(stft.f, self['conditions']['humi'], self['conditions']['pres'],
+                                                     self['conditions']['temp'], reflect_dist)
 
-                # Add the direct signal to its list.
-                sig_direct[blade - 1] = broadband_synthesis(psd_direct, delta_phase=phase_direct,
-                                                            stft=stft, phase='zeros')
-                # Add the reflected signal to its list.
-                sig_reflect[blade - 1] = broadband_synthesis(psd_reflect, delta_phase=phase_reflect,
-                                                             stft=stft, phase='zeros')
+                        # Apply the amplitude correction spectra to the correct PSD.
+                        psd_direct.loc[:, t] *= direct_abs * np.abs(direct_term)
+                        psd_reflect.loc[:, t] *= reflect_abs * np.abs(reflect_term)
+                        # Apply the phase correction spectra to the correct phase spectrograms.
+                        phase_direct.loc[:, t] += np.angle(direct_term)
+                        phase_reflect.loc[:, t] += np.angle(reflect_term)
 
-            # Sum the signals of the blades to form the final signal.
-            sig_final = np.sum(sig_direct, axis=0) + np.sum(sig_reflect, axis=0)
+                    # Add the direct signal to its list.
+                    sig_direct[blade - 1] = broadband_synthesis(psd_direct, delta_phase=phase_direct,
+                                                                stft=stft, phase='zeros')
+                    # Add the reflected signal to its list.
+                    sig_reflect[blade - 1] = broadband_synthesis(psd_reflect, delta_phase=phase_reflect,
+                                                                 stft=stft, phase='zeros')
 
-            # Set the full wav path for this case.
-            wav_path = self.base_wav_path + f'_mic{mic}.wav'
-            # Write to a wav file.
-            spio.wavfile.write(wav_path, self['reconstruction']['fs'], sig_final.astype(np.float32))
+                # Sum the signals of the blades to form the final signal.
+                sig_final = np.sum(sig_direct, axis=0) + np.sum(sig_reflect, axis=0)
+
+                # Set the full wav path for this case.
+                if mechanism == 'All':
+                    wav_path = self.base_wav_path + f'_mic{mic}.wav'
+                else:
+                    wav_path = self.base_wav_path + f'_mic{mic}_{mechanism}.wav'
+                # Write to a wav file.
+                spio.wavfile.write(wav_path, self['reconstruction']['fs'], sig_final.astype(np.float32))
 
             # Go to the next microphone position.
             mic += 1
