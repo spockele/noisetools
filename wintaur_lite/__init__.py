@@ -16,7 +16,6 @@ References
     sound: Further developments’, The Journal of the Acoustical Society of America, vol. 97, no. 1, pp. 680–683,
     Jan. 1995, doi: 10.1121/1.412989.
 """
-import pandas as pd
 # Copyright 2025 Josephine Pockelé
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -35,6 +34,7 @@ from configobj.validate import Validator
 from configobj import ConfigObj
 import scipy.io as spio
 from wetb import hawc2
+import pandas as pd
 import numpy as np
 import os
 
@@ -46,6 +46,7 @@ from .sound_reconstruction import *
 from .ground_reflection import *
 from .hawc2_connect import *
 from .constants import *
+
 
 # Define the WinTAurCase configspec.
 configspec_path = os.path.abspath(os.path.join('wintaur_lite', 'configspec.aurlite'))
@@ -172,16 +173,31 @@ class WinTAurCase(wt.WinTAurCase):
 
         # Add the noise observation points to the htc file.
         [htc.aero.aero_noise.add_line('xyz_observer', observer['pos'], comments='')
-         for observer in self['observers'].values()]
+         for observer in self['observers'].values()
+         ]
 
         # Add the dll section
         htc.add_section(section_name='dll', section=base_htc.dll)
 
+        # Define virtual source position.
+        self['hawc2_noise']['r'] = self['hawc2_noise']['source_rr'] * self['hawc2_noise']['rotor_diameter'] / 2
         # Create a new output section.
         htc.add_section(section_name='output', )
         # Change the name of the output files.
         htc.output.filename = f'./res/{self.case_name}'
         htc.output.add_sensor('general', 'time')
+        # Add output to define the blade station position closest to the virtual source position.
+        # MAKE SURE THESE ARE THE FIRST OUTPUTS AFTER TIME, otherwise this will break the logic in the auralisation.
+        htc.output.add_sensor('aero', 'position', [3, 1, 1, self['hawc2_noise']['r']])
+        htc.output.add_sensor('aero', 'position', [3, 1, 2, self['hawc2_noise']['r']])
+        htc.output.add_sensor('aero', 'position', [3, 1, 3, self['hawc2_noise']['r']])
+        htc.output.add_sensor('aero', 'position', [3, 2, 1, self['hawc2_noise']['r']])
+        htc.output.add_sensor('aero', 'position', [3, 2, 2, self['hawc2_noise']['r']])
+        htc.output.add_sensor('aero', 'position', [3, 2, 3, self['hawc2_noise']['r']])
+        htc.output.add_sensor('aero', 'position', [3, 3, 1, self['hawc2_noise']['r']])
+        htc.output.add_sensor('aero', 'position', [3, 3, 2, self['hawc2_noise']['r']])
+        htc.output.add_sensor('aero', 'position', [3, 3, 3, self['hawc2_noise']['r']])
+
         htc.output.add_sensor('aero', 'omega', [])
         htc.output.add_sensor('aero', 'torque', [])
         htc.output.add_sensor('aero', 'power', [])
@@ -213,6 +229,8 @@ class WinTAurCase(wt.WinTAurCase):
         if not os.path.exists(self.wav_path):
             os.mkdir(self.wav_path)
 
+        sel, dat = h2.read_hawc2_res(self.project_path, f'./res/{self.case_name}', numbered_columns=True)
+
         # Loop over the existing microphone outputs of the HAWC2 noise output
         mic = 1
         while os.path.exists(h2.fname_hawc2_noise_psd(self.project_path, self.case_name, mic)):
@@ -220,7 +238,9 @@ class WinTAurCase(wt.WinTAurCase):
             rng = np.random.default_rng(self['reconstruction']['seed'])
             print(f'\tAuralising noise for observer position {mic}.')
             # Load the noise file.
-            h2_noise, h2_info, obs_pos = h2.read_hawc2_noise_psd(self.project_path, self.case_name, mic)
+            h2_noise, h2_info, obs_pos = h2.read_hawc2_noise_psd(self.project_path, self.case_name, mic,
+                                                                 start_at='hawc2'
+                                                                 )
 
             # Define the expected hop size.
             nhop = int(self['reconstruction']['fs'] * (h2_info.index[1] - h2_info.index[0])) + 1
@@ -248,8 +268,6 @@ class WinTAurCase(wt.WinTAurCase):
                 for blade in (1, 2, 3):
                     # Extract the specific PSD for this blade
                     psd = h2.extract_hawc2_noise(h2_noise, f'Blade {blade}', mechanism)
-                    # Extract the azimuth angle time series for this blade.
-                    azim = np.radians(h2_info.loc[:, f'azim {blade} (deg)'])
 
                     # Set up the stft beforehand, based on how the broadband synthesis does it.
                     stft = broadband_stft(psd.columns[1] - psd.columns[0],
@@ -266,23 +284,26 @@ class WinTAurCase(wt.WinTAurCase):
                     psd_reflect = psd_direct.copy(deep=True)
                     phase_reflect = phase_direct.copy(deep=True)
 
-                    # Set the source point at 85% of the blade radius.
-                    x = h2_info.loc[:, 'hub x (m)'] - .85 * h2_info.loc[:, 'r (m)'] * np.sin(azim)
-                    y = h2_info.loc[:, 'hub y (m)']
-                    z = h2_info.loc[:, 'hub z (m)'] - .85 * h2_info.loc[:, 'r (m)'] * np.cos(azim)
+                    # Obtain virtual source position from the HAWC2 simulation output.
+                    x = np.interp(h2_info.index, dat.index, dat.loc[:, 3 * (blade - 1) + 2].values)
+                    y = np.interp(h2_info.index, dat.index, dat.loc[:, 3 * (blade - 1) + 3].values)
+                    z = np.interp(h2_info.index, dat.index, dat.loc[:, 3 * (blade - 1) + 4].values)
 
                     # Loop over the time dimension.
-                    for t in h2_info.index:
+                    for ti, t in enumerate(h2_info.index):
                         # Set the source position.
-                        src_pos = np.array((x.loc[t], y.loc[t], z.loc[t])).flatten()
+                        src_pos = np.array((x[ti], y[ti], z[ti])).flatten()
                         # Calculate the ground reflection for this timestep
                         direct_term, reflect_term, direct_dist, reflect_dist = gnd_reflection(
-                            stft.f, sigma_e_dict[self['conditions']['grnd']], src_pos, np.array(obs_pos))
+                            stft.f, sigma_e_dict[self['conditions']['grnd']], src_pos, np.array(obs_pos)
+                        )
                         # Calculate the direct and reflected atmospheric absorption
                         direct_abs = atm_absorption(stft.f, self['conditions']['humi'], self['conditions']['pres'],
-                                                    self['conditions']['temp'], direct_dist)
+                                                    self['conditions']['temp'], direct_dist
+                                                    )
                         reflect_abs = atm_absorption(stft.f, self['conditions']['humi'], self['conditions']['pres'],
-                                                     self['conditions']['temp'], reflect_dist)
+                                                     self['conditions']['temp'], reflect_dist
+                                                     )
 
                         # Apply the amplitude correction spectra to the correct PSD.
                         psd_direct.loc[:, t] *= direct_abs * np.abs(direct_term)
@@ -293,10 +314,12 @@ class WinTAurCase(wt.WinTAurCase):
 
                     # Add the direct signal to its list.
                     sig_direct[blade - 1] = broadband_synthesis(psd_direct, delta_phase=phase_direct,
-                                                                stft=stft, phase='zeros')
+                                                                stft=stft, phase='zeros'
+                                                                )
                     # Add the reflected signal to its list.
                     sig_reflect[blade - 1] = broadband_synthesis(psd_reflect, delta_phase=phase_reflect,
-                                                                 stft=stft, phase='zeros')
+                                                                 stft=stft, phase='zeros'
+                                                                 )
 
                 # Sum the signals of the blades to form the final signal.
                 sig_final = np.sum(sig_direct, axis=0) + np.sum(sig_reflect, axis=0)
@@ -306,6 +329,7 @@ class WinTAurCase(wt.WinTAurCase):
                     wav_path = self.base_wav_path + f'_mic{mic}.wav'
                 else:
                     wav_path = self.base_wav_path + f'_mic{mic}_{mechanism}.wav'
+
                 # Write to a wav file.
                 spio.wavfile.write(wav_path, self['reconstruction']['fs'], sig_final.astype(np.float32))
 
