@@ -197,7 +197,7 @@ class WinTAurCase(wt.WinTAurCase):
         htc.output.add_sensor('aero', 'position', [3, 3, 1, self['hawc2_noise']['r']])
         htc.output.add_sensor('aero', 'position', [3, 3, 2, self['hawc2_noise']['r']])
         htc.output.add_sensor('aero', 'position', [3, 3, 3, self['hawc2_noise']['r']])
-
+        # Add extra aerodynamic outputs to be able to check later.
         htc.output.add_sensor('aero', 'omega', [])
         htc.output.add_sensor('aero', 'torque', [])
         htc.output.add_sensor('aero', 'power', [])
