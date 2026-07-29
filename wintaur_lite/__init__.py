@@ -171,10 +171,17 @@ class WinTAurCase(wt.WinTAurCase):
                                       }
                              )
 
+        # Initialise a mapping of the microphone number to the name given in the input file.
+        mapping = pd.DataFrame(index=pd.Index([], name='mic'), columns=['name', 'x', 'y', 'z'])
         # Add the noise observation points to the htc file.
-        [htc.aero.aero_noise.add_line('xyz_observer', observer['pos'], comments='')
-         for observer in self['observers'].values()
-         ]
+        for num, observer in enumerate(self['observers'].values()):
+            htc.aero.aero_noise.add_line('xyz_observer', observer['pos'], comments='')
+            mapping.loc[num + 1, :] = [observer['name'], *observer['pos']]
+
+        # Save the microphone name mapping to the microphones folder.
+        if not os.path.isdir(f'{self.project_path}/microphones'):
+            os.mkdir(f'{self.project_path}/microphones')
+        mapping.to_csv(f'{self.project_path}/microphones/{self.case_name}.csv')
 
         # Add the dll section
         htc.add_section(section_name='dll', section=base_htc.dll)
