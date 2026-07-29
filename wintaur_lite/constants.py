@@ -47,7 +47,7 @@ t_0 = 273.15        # Zero Celsius in kelvin (K)
 gamma_air = 1.4     # Specific heat ratio of air (-)
 c = (gamma_air * r_air * (t_0 + 20)) ** .5  # Speed of Sound at 20 degrees Celsius (m/s)
 
-# Effective flow resitivity of different materials.
+# Effective flow resistivity of different materials.
 sigma_e_dict = {
     'snow': 25.,
     'forest': 50.,
