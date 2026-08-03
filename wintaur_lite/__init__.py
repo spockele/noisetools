@@ -39,7 +39,7 @@ import numpy as np
 import os
 
 import noisetools.wintaur as wt
-from noisetools import hawc2 as h2
+import noisetools.hawc2 as h2
 
 from .atmospheric_absorption import *
 from .sound_reconstruction import *
@@ -76,7 +76,7 @@ class WinTAurCase(wt.WinTAurCase):
 
         # Limit initial wind speed with a ramp up if necessary
         wsp = min(round(self['hawc2_noise']['ws'], 3), 10.)
-        ramp_wsp = round(self['hawc2_noise']['ws'] - wsp, 3)
+        ramp_wsp = max(round(self['hawc2_noise']['ws'] - wsp, 3), 0.)
 
         # Add 30 seconds for the wind speed ramp up.
         if ramp_wsp > 0.:
@@ -96,7 +96,8 @@ class WinTAurCase(wt.WinTAurCase):
 
         # Add the turbine structure definition.
         htc.add_section(section_name=base_htc.new_htc_structure.section_name,
-                        section=base_htc.new_htc_structure.copy())
+                        section=base_htc.new_htc_structure.copy()
+                        )
 
         # Determine the methods used in the wind section.
         turb_method = base_htc.wind.turb_format.values[0]
@@ -119,8 +120,8 @@ class WinTAurCase(wt.WinTAurCase):
                                  },
                         )
 
-        htc.wind.add_line(name='wind_ramp_abs',
-                          values=[15., 30., 0., ramp_wsp])
+        if ramp_wsp > 0.:
+            htc.wind.add_line(name='wind_ramp_abs', values=[15., 30., 0., ramp_wsp])
 
         # Add the tower shadow potential section again.
         # This is based on the tower_shadow_method variable in the base htc file.
@@ -149,8 +150,15 @@ class WinTAurCase(wt.WinTAurCase):
                                  )
 
         # Add the aero section.
-        htc.add_section(section_name='aero',
-                        section=base_htc.aero.copy())
+        htc.add_section(section_name='aero', section=base_htc.aero.copy())
+
+        # Ensure a cosine distribution of the correct number of aerodynamic calculation points.
+        del htc.aero.aerosections
+        del htc.aero.aero_distribution
+
+        htc.aero.add_line(name='aerosections', values=[self['hawc2_noise']['aerosections'], ])
+        htc.aero.add_line(name='aero_distribution', values=['cosine', ])
+
         # Add the base aeronoise section.
         htc.aero.add_section(section_name='aero_noise',
                              allow_duplicate=True,
@@ -186,24 +194,40 @@ class WinTAurCase(wt.WinTAurCase):
         # Add the dll section
         htc.add_section(section_name='dll', section=base_htc.dll)
 
-        # Define virtual source position.
-        self['hawc2_noise']['r'] = self['hawc2_noise']['source_rr'] * self['hawc2_noise']['rotor_diameter'] / 2
         # Create a new output section.
         htc.add_section(section_name='output', )
         # Change the name of the output files.
         htc.output.filename = f'./res/{self.case_name}'
+        # Add the time vector.
         htc.output.add_sensor('general', 'time')
+
         # Add output to define the blade station position closest to the virtual source position.
+        # Define the virtual source position.
+        r_virtual_source = self['propagation']['source_rr'] * self['propagation']['rotor_diameter'] / 2
+        r_virtual_source -= self['propagation']['hub_diameter'] / 2
         # MAKE SURE THESE ARE THE FIRST OUTPUTS AFTER TIME, otherwise this will break the logic in the auralisation.
-        htc.output.add_sensor('aero', 'position', [3, 1, 1, self['hawc2_noise']['r']])
-        htc.output.add_sensor('aero', 'position', [3, 1, 2, self['hawc2_noise']['r']])
-        htc.output.add_sensor('aero', 'position', [3, 1, 3, self['hawc2_noise']['r']])
-        htc.output.add_sensor('aero', 'position', [3, 2, 1, self['hawc2_noise']['r']])
-        htc.output.add_sensor('aero', 'position', [3, 2, 2, self['hawc2_noise']['r']])
-        htc.output.add_sensor('aero', 'position', [3, 2, 3, self['hawc2_noise']['r']])
-        htc.output.add_sensor('aero', 'position', [3, 3, 1, self['hawc2_noise']['r']])
-        htc.output.add_sensor('aero', 'position', [3, 3, 2, self['hawc2_noise']['r']])
-        htc.output.add_sensor('aero', 'position', [3, 3, 3, self['hawc2_noise']['r']])
+        for blade in range(1, 3 + 1):
+            for xyz in range(1, 3 + 1):
+                htc.output.add_sensor('aero', 'position', [3, blade, xyz, r_virtual_source])
+
+        # Define the HAWC2 aerodynamic calculation points in r/R, following a cosine distribution.
+        base_stations = np.linspace(0, 1, self['hawc2_noise']['aerosections'], dtype=float)
+
+        if self['hawc2_noise']['aero_distribution'] == 'cosine':
+            blade_stations = .5 * (1 - np.cos(np.pi * base_stations))
+        elif self['hawc2_noise']['aero_distribution'] != 'linear':
+            blade_stations = base_stations
+
+        # Convert calculation points to radial positions.
+        blade_stations *= (self['propagation']['rotor_diameter'] - self['propagation']['hub_diameter']) / 2
+        blade_stations = np.round(blade_stations, 2)
+
+        # Add blade position tracking to the HAWC2 output for the distributed source correction model.
+        for blade in range(1, 3 + 1):
+            for xyz in range(1, 3 + 1):
+                for station in blade_stations:
+                    htc.output.add_sensor('aero', 'position', [3, blade, xyz, station])
+
         # Add extra aerodynamic outputs to be able to check later.
         htc.output.add_sensor('aero', 'omega', [])
         htc.output.add_sensor('aero', 'torque', [])
@@ -254,9 +278,6 @@ class WinTAurCase(wt.WinTAurCase):
             # Calculate the expected signal length.
             #   The second term compensates for uneven overlap values resulting in slightly shorter signals.
             expected_signal_length = nhop * h2_info.index.size - (self['reconstruction']['overlap'] % 2) * nhop // 2
-            # Initialise lists to store the per-blade direct and reflected signals to.
-            sig_direct = np.empty((3, expected_signal_length))
-            sig_reflect = np.empty((3, expected_signal_length))
 
             # Create the list of noise generation mechanisms to auralise.
             if self["reconstruction"]["mech"] == 'Full':
@@ -271,6 +292,11 @@ class WinTAurCase(wt.WinTAurCase):
             for mechanism in mechanisms:
                 if mechanism_print:
                     print(f'\t - {mechanism} noise')
+
+                # Initialise lists to store the per-blade direct and reflected signals to.
+                sig_direct = np.empty((3, expected_signal_length))
+                sig_reflect = np.empty((3, expected_signal_length))
+
                 # Loop over the three blades
                 for blade in (1, 2, 3):
                     # Extract the specific PSD for this blade
