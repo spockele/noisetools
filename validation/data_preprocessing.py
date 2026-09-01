@@ -8,7 +8,7 @@ References
 
 """
 
-# Copyright 2025 Josephine Pockelé
+# Copyright 2026 Josephine Pockelé
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -432,6 +432,7 @@ if __name__ == '__main__':
         for mic in range(1, 9):
             wavfile = WavFile(f'validation/processed_data/bgn_wav/{interval}_mic{mic}.wav',
                               wav=mic_df.loc[:, mic].to_numpy().flatten(),
-                              fs=fs)
+                              fs=fs
+                              )
 
             wavfile.write()

@@ -9,7 +9,7 @@ References
 
 """
 
-# Copyright 2025 Josephine Pockelé
+# Copyright 2026 Josephine Pockelé
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -81,17 +81,24 @@ if __name__ == '__main__':
                 wav_bgn = WavFile(f'validation/selection/bgn/{dte}_interval{interval}_iec{pos}.wav')
                 wav_sim = WavFile(f'validation/selection/sim/{fname}.wav')
 
-                spla_bgn = ospl(wav_bgn.wav_left, wav_bgn.fs, 'A')
-                spla_sim = ospl(wav_sim.wav_left, wav_sim.fs, 'A')
+                spla_bgn = ospl(wav_bgn.sig, wav_bgn.fs, 'A')
+                spla_sim = ospl(wav_sim.sig, wav_sim.fs, 'A')
 
                 df.loc[idx, 'snra'] = spla_sim - spla_bgn
 
                 # Process the SQAT results.
-                sqat_rec = pd.read_csv(f'validation/selection/rec/{fname}.csv', index_col=0)
-                sqat_sim = pd.read_csv(f'validation/selection/sim/{fname}.csv', index_col=0)
-                sqat_sim_bgn = pd.read_csv(f'validation/selection/sim_bgn/{fname}.csv', index_col=0)
+                sqat_rec = pd.read_csv(f'validation/selection/rec/{fname}.csv',
+                                       index_col=0
+                                       )
+                sqat_sim = pd.read_csv(f'validation/selection/sim/{fname}.csv',
+                                       index_col=0
+                                       )
+                sqat_sim_bgn = pd.read_csv(f'validation/selection/sim_bgn/{fname}.csv',
+                                           index_col=0
+                                           )
                 sqat_bgn = pd.read_csv(f'validation/selection/bgn/{dte}_interval{interval}_iec{pos}.csv',
-                                       index_col=0)
+                                       index_col=0
+                                       )
 
                 # Log of Psycho-acoustic annoyance
                 df.loc[idx, 'Lpa rec mean'] = 10 * np.log10(10 * sqat_rec.loc[ts:, 'PA'].mean())

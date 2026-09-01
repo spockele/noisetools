@@ -1,7 +1,7 @@
 """Selection of audio segments for final validation analysis.
 """
 
-# Copyright 2025 Josephine Pockelé
+# Copyright 2026 Josephine Pockelé
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -159,9 +159,11 @@ def segment_selection():
         for mi, mic in enumerate(mics[dte]):
             # Get the correct wav file.
             wav = WavFile(f'{wav_path}/{dte}_interval{interval}_mic{mic}.wav')
+            wav = wav.resample(48000)
             # Obtain the part of the wav file that is pre-selected.
             wav = wav.export(t0 + t_end - 30., t0 + t_end, f'{selection_path}/{fname}_iec{mi + 1}.wav',
-                             fs=48000, write=False)
+                             write=False
+                             )
 
             wav_clips = (-1.0 > wav.wav_left) | (wav.wav_left > 1.0)
             severity = np.trapezoid(np.abs(wav.wav_left[wav_clips]) - 1., wav.t[wav_clips])
@@ -218,9 +220,10 @@ def segment_selection():
             # Export this segment for each microphone.
             for mi, mic in enumerate(mics[dte]):
                 wav = WavFile(f'{wav_path}/{dte}_interval{interval}_mic{mic}.wav')
-
+                wav = wav.resample(48000)
                 wav.export(ts, te, f'{selection_path}/{fname}_iec{mi + 1}.wav',
-                           fs=48000, write=True)
+                           write=True
+                           )
 
 
 def bgn_selection():
@@ -266,14 +269,15 @@ def bgn_selection():
             # Obtain the right sample and cut out the selected segments. Write this sample to a new wav file.
             bgn_wav = WavFile(f'validation/processed_data/bgn_wav/{bgn}_mic{mic}.wav')
             bgn_wav = bgn_wav.export(bgn_select[bgn][0], bgn_select[bgn][1],
-                                     f'validation/selection/bgn/{interval_name}_iec{pos}.wav')
-            bgn_wav.resample(48000)
+                                     f'validation/selection/bgn/{interval_name}_iec{pos}.wav'
+                                     )
+            bgn_wav = bgn_wav.resample(48000)
             bgn_wav.write()
 
             # Obtain the simulation wav file.
             sim_wav = WavFile(f'validation/selection/sim/{fname}')
-            if sim_wav.length < bgn_wav.length:
-                bgn_wav = bgn_wav.export(sim_wav.t[0], sim_wav.t[-1])
+            if sim_wav.size < bgn_wav.size:
+                bgn_wav = bgn_wav.export(sim_wav.time[0], sim_wav.time[-1])
 
             # Add the BGN to the WTN sample and write that to a file.
             sim_bgn_path = f'validation/selection/sim_bgn/{fname}'
