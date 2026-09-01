@@ -12,7 +12,7 @@ References
 
 """
 
-# Copyright 2025 Josephine Pockelé
+# Copyright 2026 Josephine Pockelé
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -121,17 +121,17 @@ def water_vapour_saturation_pressure(temperature: int | float | np.number,
     return 101325 * 10 ** (-6.8346 * (273.16 / temperature) ** 1.261 + 4.6151)
 
 
-def atm_alpha(frequency: int | float | np.number | np.ndarray,
+def atm_alpha(frequency: np.ndarray,
               humidity: int | float | np.number,
               pressure: int | float | np.number,
               temperature: int | float | np.number,
-              ) -> float | np.floating | np.ndarray:
+              ) -> np.ndarray:
     """
     Equation to determine the atmospheric absorption coefficient alpha (Eq. 3 in [1]_).
 
     Parameters
     ----------
-    frequency: int | float | numpy.number | numpy.ndarray
+    frequency: numpy.ndarray
         Frequency or array of frequencies to calculate absorption coefficient at (Hz)
     humidity: int | float | numpy.number
         Relative humidity (%)
@@ -142,7 +142,7 @@ def atm_alpha(frequency: int | float | np.number | np.ndarray,
 
     Returns
     -------
-    The atmospheric absorption coefficient(s) at the given input conditions, in the same form as the input frequencies.
+    The atmospheric absorption coefficient(s) at the given input conditions, in the same shape as the input frequencies.
 
     References
     ----------
@@ -168,12 +168,12 @@ def atm_alpha(frequency: int | float | np.number | np.ndarray,
     return (term_1 + (term_2 + term_3) * (t_0 / temperature) ** 2.5) * frequency ** 2
 
 
-def atm_absorption(frequency: int | float | np.number | np.ndarray,
+def atm_absorption(frequency: np.ndarray,
                    humidity: int | float | np.number,
                    pressure: int | float | np.number,
                    temperature: int | float | np.number,
                    distance: int | float | np.number,
-                   ) -> float | np.floating | np.ndarray:
+                   ) -> np.ndarray:
     """
     Calculate the atmospheric absorption factor e^(-alpha * s / 2) for the given frequencies, atmospheric conditions
     and propagation distance.
@@ -189,7 +189,7 @@ def atm_absorption(frequency: int | float | np.number | np.ndarray,
     temperature: int | float | numpy.number
         Air temperature (K)
     distance: int | float | np.number
-        Distance over which to calculate the atmospheric absorption factor.
+        Distance over which to calculate the atmospheric absorption factor (m).
 
     Returns
     -------

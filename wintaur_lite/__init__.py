@@ -16,7 +16,8 @@ References
     sound: Further developments’, The Journal of the Acoustical Society of America, vol. 97, no. 1, pp. 680–683,
     Jan. 1995, doi: 10.1121/1.412989.
 """
-# Copyright 2025 Josephine Pockelé
+
+# Copyright 2026 Josephine Pockelé
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -45,7 +46,6 @@ from .atmospheric_absorption import *
 from .sound_reconstruction import *
 from .ground_reflection import *
 from .hawc2_connect import *
-from .constants import *
 
 
 # Define the WinTAurCase configspec.
@@ -239,7 +239,9 @@ class WinTAurCase(wt.WinTAurCase):
         # Save the htc file
         htc.save(htc_outpath)
         # Run HAWC2 simulation
-        simulate_hawc2_noise(model_path, htc.filename, self.case_name, )
+        simulate_hawc2_noise(model_path, htc.filename, self.case_name,
+                             # reset_noise_store=True
+                             )
 
         # Remove SPL output files, since they are not required for WinTAur Lite.
         if self['hawc2_noise']['rm_spl_files']:
@@ -305,7 +307,11 @@ class WinTAurCase(wt.WinTAurCase):
                     # Set up the stft beforehand, based on how the broadband synthesis does it.
                     stft = broadband_stft(psd.columns[1] - psd.columns[0],
                                           fs=self['reconstruction']['fs'],
-                                          overlap=self['reconstruction']['overlap'])
+                                          overlap=self['reconstruction']['overlap']
+                                          )
+                    alpha = atm_alpha(stft.f, self['conditions']['humi'],
+                                      self['conditions']['pres'], self['conditions']['temp'],
+                                      )
 
                     # Interpolate the HAWC2 output to the required frequency resolution.
                     psd_direct: pd.DataFrame = np.sqrt(broadband_interpolation(psd, stft))
@@ -322,28 +328,19 @@ class WinTAurCase(wt.WinTAurCase):
                     y = np.interp(h2_info.index, dat.index, dat.loc[:, 3 * (blade - 1) + 3].values)
                     z = np.interp(h2_info.index, dat.index, dat.loc[:, 3 * (blade - 1) + 4].values)
 
-                    # Loop over the time dimension.
-                    for ti, t in enumerate(h2_info.index):
-                        # Set the source position.
-                        src_pos = np.array((x[ti], y[ti], z[ti])).flatten()
-                        # Calculate the ground reflection for this timestep
-                        direct_term, reflect_term, direct_dist, reflect_dist = gnd_reflection(
-                            stft.f, sigma_e_dict[self['conditions']['grnd']], src_pos, np.array(obs_pos)
-                        )
-                        # Calculate the direct and reflected atmospheric absorption
-                        direct_abs = atm_absorption(stft.f, self['conditions']['humi'], self['conditions']['pres'],
-                                                    self['conditions']['temp'], direct_dist
-                                                    )
-                        reflect_abs = atm_absorption(stft.f, self['conditions']['humi'], self['conditions']['pres'],
-                                                     self['conditions']['temp'], reflect_dist
-                                                     )
+                    # Set the source position.
+                    src_pos = (x, y, z)
+                    # Calculate the ground reflection for this timestep
+                    direct_term, reflect_term, direct_dist, reflect_dist = ground_effect_single(
+                        stft.f, sigma_e_dict[self['conditions']['grnd']], src_pos, tuple(obs_pos)
+                    )
+                    psd_direct.loc[stft.f > 0, :] *= np.abs(direct_term).T
+                    psd_reflect.loc[stft.f > 0, :] *= np.abs(reflect_term).T
+                    phase_direct.loc[stft.f > 0, :] += np.angle(direct_term).T
+                    phase_reflect.loc[stft.f > 0, :] += np.angle(reflect_term).T
 
-                        # Apply the amplitude correction spectra to the correct PSD.
-                        psd_direct.loc[:, t] *= direct_abs * np.abs(direct_term)
-                        psd_reflect.loc[:, t] *= reflect_abs * np.abs(reflect_term)
-                        # Apply the phase correction spectra to the correct phase spectrograms.
-                        phase_direct.loc[:, t] += np.angle(direct_term)
-                        phase_reflect.loc[:, t] += np.angle(reflect_term)
+                    psd_direct.loc[:, :] *= np.exp(-alpha.reshape((1, -1)) * direct_dist / 2.).T
+                    psd_reflect.loc[:, :] *= np.exp(-alpha.reshape((1, -1)) * reflect_dist / 2.).T
 
                     # Add the direct signal to its list.
                     sig_direct[blade - 1] = broadband_synthesis(psd_direct, delta_phase=phase_direct,
@@ -399,3 +396,8 @@ def main():
     project = input(f'Enter project path here: ')
     project = WinTAurProject(project)
     project.run()
+
+    # # Temporary overwrite for testing purposes.
+    # print(f"Running case: 'aeronoise_test'")
+    # case = WinTAurCase('nrel_test', 'aeronoise_test')
+    # case.run()

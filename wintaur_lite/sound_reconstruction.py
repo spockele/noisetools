@@ -1,7 +1,7 @@
 """Module with the sound reconstruction methodologies of this auralisation code.
 """
 
-# Copyright 2025 Josephine Pockelé
+# Copyright 2026 Josephine Pockelé
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -222,7 +222,7 @@ def broadband_stft(delta_t: int | float | np.number,
     ----------
     delta_t: int | float | np.number
         Timestep of the spectrogram that will be reconstructed.
-    fs: int | float | np.number, optional (default=44.1e3)
+    fs: int | float | np.number, optional (default=48e3)
         Desired output sampling frequency of the signal in Hz.
     window: str | tuple | float, optional (default='hann')
         Parameters passed to `scipy.signal.get_window`.
