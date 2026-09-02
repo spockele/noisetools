@@ -137,7 +137,6 @@ def surface_impedance(frequency: np.ndarray,
 def coherence_factor(frequency: np.ndarray,
                      src_z: np.ndarray,
                      rec_z: int | float | np.number,
-                     ground_distance: np.ndarray,
                      direct_distance: np.ndarray,
                      turbulence_scale: int | float | np.number,
                      refraction_index: int | float | np.number,
@@ -152,9 +151,6 @@ def coherence_factor(frequency: np.ndarray,
         Nd numpy array containing the z coordinates of the source locations (m)
     rec_z: int | float | np.number
         z coordinate of the receiver location (m)
-    ground_distance: np.ndarray
-        (N+1)d numpy array containing the ground distance between the source and receiver, as calculated by
-        ground_effect_single(). The shape of this array should be (*src_z.shape, 1).
     direct_distance: np.ndarray
         (N+1)d numpy array propagation distance r1 of the direct sound ray, as calculated by
         ground_effect_single(). The shape of this array should be (*src_z.shape, 1).
@@ -181,7 +177,7 @@ def coherence_factor(frequency: np.ndarray,
     src_z = src_z.reshape((*src_z.shape, 1))
 
     # Defined by [1]_.
-    delta = ground_distance / ((2 * np.pi * frequency / c) * turbulence_scale ** 2)
+    delta = direct_distance / ((2 * np.pi * frequency / c) * turbulence_scale ** 2)
     omega = np.sqrt(1 + 1 / (delta ** 2)) - 1
 
     ## Terms in the second half of Eq. 15 [1]_.
@@ -311,7 +307,7 @@ def ground_effect_single(frequency: np.ndarray,
     if isinstance(coherence_loss, tuple):
         coherence_loss = coherence_factor(frequency,
                                           src_xyz[2], rec_xyz[2],
-                                          ground_distance, direct_distance,
+                                          direct_distance,
                                           coherence_loss[0], coherence_loss[1],
                                           )
         reciprocal_factor = np.sqrt(np.abs(reflection_factor) ** 2 + 2 * np.abs(reflection_factor) * coherence_loss + 1)
