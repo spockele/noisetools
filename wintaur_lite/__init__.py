@@ -282,9 +282,9 @@ class WinTAurCase(wt.WinTAurCase):
             expected_signal_length = nhop * h2_info.index.size - (self['reconstruction']['overlap'] % 2) * nhop // 2
 
             # Create the list of noise generation mechanisms to auralise.
-            if self["reconstruction"]["mech"] == 'Full':
+            if self["reconstruction"]["mech"] == 'All':
                 # Tip noise is not auralised, since it is not calculated in HAWC2.
-                mechanisms = ['All', 'TI', 'TE', 'ST', ]
+                mechanisms = ['Total', 'TI', 'TE', 'ST', ]
             else:
                 mechanisms = [self["reconstruction"]["mech"], ]
             # Set variable to print noise generation mechanism when more than 1 are auralised.
