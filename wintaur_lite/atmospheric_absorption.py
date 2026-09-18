@@ -32,95 +32,6 @@ import numpy as np
 __all__ = ['atm_absorption', 'atm_alpha', ]
 
 
-def oxygen_resonance_frequency(humidity_abs: int | float | np.number,
-                               pressure: int | float | np.number,
-                               p_0: int | float | np.number = 101325.,
-                               ) -> float | np.floating:
-    """
-    Equation for the sound resonance frequency of oxygen atoms (Eq. 4 in [1]_).
-
-    Parameters
-    ----------
-    humidity_abs: int | float | numpy.number
-        Absolute humidity (%)
-    pressure: int | float | numpy.number
-        Air pressure (Pa)
-    p_0: int | float | numpy.number
-        Optional overwrite of the reference pressure defining 1 atmosphere (Pa)
-
-    Returns
-    -------
-    Number representing the resonance frequency of Oxygen atoms at the given input conditions.
-
-    References
-    ----------
-    .. [1] Bass, H. E., Sutherland, L. C., Zuckerwar, A. J., Blackstock, D. T., & Hester, D. M. (1995).
-        Atmospheric absorption of sound: Further developments. The Journal of the Acoustical Society of America, 97(1),
-        680–683. doi: 10.1121/1.412989
-    """
-    return (pressure / p_0) * (24. + 4.04e4 * humidity_abs * (.02 + humidity_abs) / (.391 + humidity_abs))
-
-
-def nitrogen_resonance_frequency(humidity_abs: int | float | np.number,
-                                 pressure: int | float | np.number,
-                                 temperature: int | float | np.number,
-                                 p_0: int | float | np.number = 101325.,
-                                 t_0: int | float | np.number = 293.15,
-                                 ) -> float | np.floating:
-    """
-    Equation for the sound resonance frequency of nitrogen atoms (Eq. 5 in [1]_).
-
-    Parameters
-    ----------
-    humidity_abs: int | float | numpy.number
-        Absolute humidity (%)
-    pressure: int | float | numpy.number
-        Air pressure (Pa)
-    temperature: int | float | numpy.number
-        Air temperature (K)
-    p_0: int | float | numpy.number
-        Optional overwrite of the reference pressure defining 1 atmosphere (Pa)
-    t_0: int | float | numpy.number
-        Optional overwrite of the reference temperature (K)
-
-    Returns
-    -------
-    Number representing the resonance frequency of Nitrogen atoms at the given input conditions.
-
-    References
-    ----------
-    .. [1] Bass, H. E., Sutherland, L. C., Zuckerwar, A. J., Blackstock, D. T., & Hester, D. M. (1995).
-        Atmospheric absorption of sound: Further developments. The Journal of the Acoustical Society of America, 97(1),
-        680–683. doi: 10.1121/1.412989
-    """
-    f1 = (pressure / p_0) * ((t_0 / temperature) ** .5)
-    f2 = (9. + 280. * humidity_abs * np.exp(-4.17 * ((t_0 / temperature) ** (1 / 3) - 1)))
-    return f1 * f2
-
-
-def water_vapour_saturation_pressure(temperature: int | float | np.number,
-                                     ) -> float | np.floating:
-    """
-    Equation for the water vapour saturation pressure (Eq. 2 in [1]_).
-
-    Parameters
-    ----------
-    temperature: int | float | numpy.number
-        Air temperature (K)
-
-    Returns
-    -------
-    Number representing the water vapour pressure at the given input conditions.
-
-    References
-    ----------
-    .. [1] Bass, H. E., Sutherland, L. C., Zuckerwar, A. J., Blackstock, D. T., & Hester, D. M. (1995).
-        Atmospheric absorption of sound: Further developments. The Journal of the Acoustical Society of America, 97(1),
-        680–683. doi: 10.1121/1.412989
-    """
-    return 101325 * 10 ** (-6.8346 * (273.16 / temperature) ** 1.261 + 4.6151)
-
-
 def atm_alpha(frequency: np.ndarray,
               humidity: int | float | np.number,
               pressure: int | float | np.number,
@@ -146,24 +57,34 @@ def atm_alpha(frequency: np.ndarray,
 
     References
     ----------
-    .. [1] Bass, H. E., Sutherland, L. C., Zuckerwar, A. J., Blackstock, D. T., & Hester, D. M. (1995).
-        Atmospheric absorption of sound: Further developments. The Journal of the Acoustical Society of America, 97(1),
-        680–683. doi: 10.1121/1.412989
+    .. [1] H. E. Bass, L. C. Sutherland, and A. J. Zuckerwar, ‘Atmospheric absorption of sound: Update’,
+        The Journal of the Acoustical Society of America, vol. 88, no. 4, pp. 2019–2021, Oct. 1990,
+        doi: 10.1121/1.400176.
+    .. [2] H. E. Bass, L. C. Sutherland, A. J. Zuckerwar, D. T. Blackstock, and D. M. Hester, ‘Atmospheric absorption
+        of sound: Further developments’, The Journal of the Acoustical Society of America, vol. 97, no. 1, pp. 680–683,
+        Jan. 1995, doi: 10.1121/1.412989.
+
     """
-    # Reference pressure and temperature to calculate the atmospheric absorption
+    # Reference pressure and temperature to calculate the atmospheric absorption.
     p_0 = 101325.
     t_0 = 293.15
-    # Determine saturation pressure
-    p_sat = water_vapour_saturation_pressure(temperature)
-    # Determine absolute humidity from relative
+
+    # Water vapour saturation pressure (Eq. 2 in [2]_).
+    p_sat = p_0 * 10 ** (-6.8346 * (273.16 / temperature) ** 1.261 + 4.6151)
+    # Determine absolute humidity from relative (Eq. 4 in [1]_).
     humidity_abs = humidity * p_sat / pressure
-    # Determine gas resonance frequencies
-    f_rn = nitrogen_resonance_frequency(humidity_abs, pressure, temperature, p_0, t_0)
-    f_ro = oxygen_resonance_frequency(humidity_abs, pressure, p_0)
-    # Determine the individual terms of the absorption coefficient
-    term_1 = 1.84e-11 / ((pressure / p_0) * (t_0 / temperature) ** .5)
-    term_2 = .1068 * np.exp(-3352 / temperature) * f_rn / (frequency ** 2 + f_rn ** 2)
-    term_3 = .01278 * np.exp(-2239.1 / temperature) * f_ro / (frequency ** 2 + f_ro ** 2)
+
+    # Nitrogen resonance frequency (Eq. 2 in [1]_).
+    f_rn = (pressure / p_0) * ((t_0 / temperature) ** .5)
+    f_rn = f_rn * (9. + 280. * humidity_abs * np.exp(-4.17 * ((t_0 / temperature) ** (1 / 3) - 1)))
+    # Oxygen resonance frequency (Eq. 3 in [1]_).
+    f_ro = (pressure / p_0) * (24. + 4.04e4 * humidity_abs * (.02 + humidity_abs) / (.391 + humidity_abs))
+
+    # Determine the terms of the absorption coefficient (Eq. 1 in [1]_).
+    term_1 = 1.84e-11 * ((pressure / p_0) ** (-1.) * (temperature / t_0) ** .5)
+    term_2 = 1.278e-2 * np.exp(-2239.1 / temperature) / (f_ro + frequency ** 2 / f_ro)
+    term_3 = 1.068e-1 * np.exp(-3352. / temperature) / (f_rn + frequency ** 2 / f_rn)
+
     # Return the absorption coefficient
     return (term_1 + (term_2 + term_3) * (t_0 / temperature) ** 2.5) * frequency ** 2
 
@@ -175,8 +96,8 @@ def atm_absorption(frequency: np.ndarray,
                    distance: int | float | np.number,
                    ) -> np.ndarray:
     """
-    Calculate the atmospheric absorption factor e^(-alpha * s / 2) for the given frequencies, atmospheric conditions
-    and propagation distance.
+    Calculate the atmospheric absorption factor e^(-alpha * s / 2) (Eq. 4.5 in [1]_) for the given frequencies,
+    atmospheric conditions and propagation distance.
 
     Parameters
     ----------
@@ -194,6 +115,11 @@ def atm_absorption(frequency: np.ndarray,
     Returns
     -------
     The atmospheric absorption factor(s) at the given input conditions, in the same form as the input frequencies.
+
+    References
+    ----------
+    .. [1] K. Attenborough, ‘Sound Propagation in the Atmosphere’, in Springer Handbook of Acoustics, 2nd edn,
+        T. D. Rossing, Ed., New York, NY, USA: Springer New York, 2015, pp. 117–155. doi: 10.1007/978-1-4939-0755-7_4.
 
     """
     alpha = atm_alpha(frequency, humidity, pressure, temperature)
