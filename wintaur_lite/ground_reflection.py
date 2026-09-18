@@ -51,41 +51,13 @@ sigma_e_dict = {
     }
 
 
-def spherical_wave_correction(num_distance: np.ndarray,
+def spherical_wave_correction(frequency:  np.ndarray,
+                              impedance: np.ndarray,
+                              r2: np.ndarray,
+                              theta: np.ndarray,
                               ) -> np.ndarray:
     """
-    Determines the spherical wave correction factor of ground reflection (Eq. 3 in [1]_).
-
-    Parameters
-    ----------
-    num_distance: int | float | complex | np.number | np.ndarray
-        Numerical distance(s) (w) as obtained with the numerical_distance() function.
-
-    References
-    ----------
-    .. [1] T. F. W. Embleton, J. E. Piercy, and G. A. Daigle, ‘Effective flow resistivity of ground surfaces determined
-        by acoustical measurements’, The Journal of the Acoustical Society of America, vol. 74, no. 4, pp. 1239–1244,
-        Oct. 1983, doi: 10.1121/1.390029.
-    """
-    fsph = np.zeros(num_distance.shape, dtype=complex)
-    # Filter out certain values of the numerical distance to avoid overflows and divide-by-zeros.
-    fltr = np.abs(np.real(num_distance)) < 26.5**2
-
-    # Splitting the equation over two lines to isolate the error function in any problems.
-    fsph[fltr] = 1j * np.sqrt(np.pi * num_distance[fltr]) * np.exp(-num_distance[fltr])
-    fsph[fltr] = 1 + fsph[fltr] * sps.erfc(-1j * np.sqrt(num_distance[fltr]))
-
-    return fsph
-
-
-def numerical_distance(frequency:  np.ndarray,
-                       impedance: np.ndarray,
-                       r2: np.ndarray,
-                       theta: np.ndarray,
-                       ) -> np.ndarray:
-    """
-    Determines the numerical distance for the spherical wave correction of ground reflection (Eq. 12 in [1]_).
-    Here Z1 / Z2 = 1 / Zn.
+    Determines the spherical wave correction factor of ground reflection.
 
     Parameters
     ----------
@@ -98,40 +70,28 @@ def numerical_distance(frequency:  np.ndarray,
     theta: np.ndarray
         Ground grazing angles of reflected sound (rad)
 
-    Notes
-    -----
-    All input parameters must have matching shapes!
-
     References
     ----------
-    .. [1] C. I. Chessell, ‘Propagation of noise along a finite impedance boundary’,
+    .. [1] T. F. W. Embleton, J. E. Piercy, and G. A. Daigle, ‘Effective flow resistivity of ground surfaces determined
+        by acoustical measurements’, The Journal of the Acoustical Society of America, vol. 74, no. 4, pp. 1239–1244,
+        Oct. 1983, doi: 10.1121/1.390029.
+    .. [2] C. I. Chessell, ‘Propagation of noise along a finite impedance boundary’,
         The Journal of the Acoustical Society of America, vol. 62, no. 4, pp. 825–834, Oct. 1977, doi: 10.1121/1.381603.
 
     """
-    return .5 * 1j * (2 * np.pi * frequency / c) * r2 * ((np.sin(theta) + (1 / impedance)) ** 2) / (1 + (np.sin(theta) / impedance))
+    # Compute the numerical distance w (Eq. 12 in [2]_).
+    w = .5 * 1j * (2 * np.pi * frequency / c) * r2 * ((np.sin(theta) + (1 / impedance)) ** 2)
+    w = w / (1 + (np.sin(theta) / impedance))
+    # Initialise the spherical wave factor.
+    fw = np.zeros(w.shape, dtype=complex)
+    # Filter out certain values of the numerical distance to avoid overflows and divide-by-zeros.
+    fltr = np.abs(np.real(w)) < 26.5 ** 2
 
+    # Splitting the equation (Eq. 3 in [1]_) over two lines to isolate the error function.
+    fw[fltr] = 1j * np.sqrt(np.pi * w[fltr]) * np.exp(-w[fltr])
+    fw[fltr] = 1 + fw[fltr] * sps.erfc(-1j * np.sqrt(w[fltr]))
 
-def surface_impedance(frequency: np.ndarray,
-                      sigma_e: int | float | np.number,
-                      ) -> np.ndarray:
-    """
-    Determines the normalised acoustic surface impedance of ground reflection (Fig. 1 and Fig.2 in [1]_)
-    Exponent signs flipped to avoid divide by 0 error
-
-    Parameters
-    ----------
-    frequency: np.ndarray
-        Frequencies at which to calculate the ground impedance (Hz)
-    sigma_e: int | float | np.number
-        Effective flow resitivity of surface (kPa s / m2)
-
-    References
-    ----------
-    .. [1] M. E. Delany and E. N. Bazley, ‘Acoustical properties of fibrous absorbent materials’,
-        Applied Acoustics, vol. 3, no. 2, pp. 105–116, Apr. 1970, doi: 10.1016/0003-682X(70)90031-9.
-
-    """
-    return 1 + 9.08 * (frequency / sigma_e) ** (-.75) - 1j * 11.9 * (frequency / sigma_e) ** (-.73)
+    return fw
 
 
 def coherence_factor(frequency: np.ndarray,
@@ -173,6 +133,7 @@ def coherence_factor(frequency: np.ndarray,
     .. [2] M. Arntzen and D. G. Simons, ‘Ground Reflection with Turbulence Induced Coherence Loss in Flyover
         Auralization’, International Journal of Aeroacoustics, vol. 13, no. 5–6, pp. 449–462, Oct. 2014,
         doi: 10.1260/1475-472X.13.5-6.449.
+
     """
     src_z = src_z.reshape((*src_z.shape, 1))
 
@@ -180,19 +141,20 @@ def coherence_factor(frequency: np.ndarray,
     delta = direct_distance / ((2 * np.pi * frequency / c) * turbulence_scale ** 2)
     omega = np.sqrt(1 + 1 / (delta ** 2)) - 1
 
-    ## Terms in the second half of Eq. 15 [1]_.
-    # Very common term in Eq. 15 [1]_ (delta (2 omega)^1/2).
-    termc = delta * np.sqrt(2 * omega)
     # Common factor in I1 (Eq. 14 [1]_) and I2 (Eq. 15 [1]_).
     factc = np.sqrt(np.pi) * refraction_index * direct_distance * turbulence_scale * (2 * np.pi * frequency / c) ** 2
-    # Fraction before the brackets in Eq. 15 [1]_.
+
+    ## Terms in the second half of Eq. 15 [1]_.
+    # Common term between the terms.
+    termc = delta * np.sqrt(2 * omega)
+    # Fraction before the brackets.
     fact1 = 1 / ((omega + 1) * np.sqrt(8 * omega) * delta ** 2)
-    # First term between brackets in Eq. 15 [1]_.
+    # Log term between the brackets.
     term1 = (delta * omega / 2) * np.log((1 + termc) / (1 - termc))
-    # Second and third terms between brackets in Eq. 15 [1]_.
+    # Arctan terms between the brackets.
     term2 = np.atan2(delta * omega, 1 - termc) + np.atan2(delta * omega, 1 + termc)
 
-    # Eq. 12 [1]_.
+    # Eq. 12 [1]_, were I1 = factc, and I2 = factc * fact1 * (term1 + term2).
     sigma_t2 = .5 * factc * (1 + fact1 * (term1 + term2))
 
     # Eq. 10 [2]_.
@@ -228,7 +190,7 @@ def ground_effect_single(frequency: np.ndarray,
         Tuple containing the coordinate of the receiver location (x, y, z) (m)
     coherence_loss: tuple[int | float | np.number, int | float | np.number] | Literal[0, 1], optional (default = 1)
         Parameter to set the coherence loss modelling to account for the turbulent atmosphere. There are three options:
-          1) Tuple defining the outer scale of turbulence (m), and fluctuating index of refraction of the turbulence.
+          1) Tuple defining the fluctuating index of refraction of the turbulence, and the outer scale of turbulence (m).
             These parameters are used to calculate the turbulence coherence loss factor T and reciprocate factor R,
             as defined by Arntzen and Simons [3]_.
           2) Integer 0: applies full coherence loss (T=0) to the ground effect. Effectively reduces the ground effect to
@@ -258,85 +220,81 @@ def ground_effect_single(frequency: np.ndarray,
     .. [3] M. Arntzen and D. G. Simons, ‘Ground Reflection with Turbulence Induced Coherence Loss in Flyover
         Auralization’, International Journal of Aeroacoustics, vol. 13, no. 5–6, pp. 449–462, Oct. 2014,
         doi: 10.1260/1475-472X.13.5-6.449.
+    .. [4] C. I. Chessell, ‘Propagation of noise along a finite impedance boundary’,
+        The Journal of the Acoustical Society of America, vol. 62, no. 4, pp. 825–834, Oct. 1977, doi: 10.1121/1.381603.
 
     """
     # Make sure the input coordinates have enough values.
     if len(src_xyz) != 3:
-        raise ValueError(f'Parameter src_xyz must have exactly 3 elements. Got {len(src_xyz)} elements.')
+        raise ValueError(f'Parameter src_xyz must contain exactly 3 arrays. Got {len(src_xyz)} elements.')
     elif (src_xyz[0].shape != src_xyz[1].shape) | (src_xyz[0].shape != src_xyz[2].shape) | (src_xyz[1].shape != src_xyz[2].shape):
-        raise ValueError(f'All arrays in src_xyz require the same shape: got shapes ({src_xyz[0].shape}, {src_xyz[1].shape}, {src_xyz[2].shape}).')
+        raise ValueError(f'All arrays in src_xyz must have the same shape: got shapes '
+                         f'({src_xyz[0].shape}, {src_xyz[1].shape}, {src_xyz[2].shape}).'
+                         )
 
     if len(rec_xyz) != 3:
         raise ValueError(f'Parameter rec_xyz must have exactly 3 elements. Got {len(rec_xyz)} elements.')
 
     if np.any(np.sign(src_xyz[2]) != np.sign(rec_xyz[2])) and not rec_xyz[2] == 0.:
         raise ValueError(f'Source and receiver z-coordinate should have the same sign, since the ground reflection '
-                         f'function assumes the ground is at z=0 m.')
+                         f'function assumes the ground is at z=0 m.'
+                         )
 
     base_shape = src_xyz[0].shape
 
     # Calculate various distances between source(s) and receiver.
-    ground_distance = np.sqrt((rec_xyz[0] - src_xyz[0]) ** 2 + (rec_xyz[1] - src_xyz[1]) ** 2)
-    direct_distance = np.sqrt(ground_distance ** 2 + (rec_xyz[2] - src_xyz[2]) ** 2).reshape((*base_shape, 1))
-    reflection_distance = np.sqrt(ground_distance ** 2 + (rec_xyz[2] + src_xyz[2]) ** 2).reshape((*base_shape, 1))
+    rg = np.sqrt((rec_xyz[0] - src_xyz[0]) ** 2 + (rec_xyz[1] - src_xyz[1]) ** 2)
+    r1 = np.sqrt(rg ** 2 + (rec_xyz[2] - src_xyz[2]) ** 2)
+    r2 = np.sqrt(rg ** 2 + (rec_xyz[2] + src_xyz[2]) ** 2)
 
     # Calculate the grazing angle(s).
-    theta = np.arctan2(np.abs(rec_xyz[2] + src_xyz[2]), ground_distance).reshape((*base_shape, 1))
-
-    # Reshape to add a frequency axis.
-    theta = theta.reshape((*base_shape, 1))
+    theta = np.arctan2(np.abs(rec_xyz[2] + src_xyz[2]), rg).reshape((*base_shape, 1))
+    # Reshape the distance arrays.
+    rg = rg.reshape((*base_shape, 1))
+    r1 = r1.reshape((*base_shape, 1))
+    r2 = r2.reshape((*base_shape, 1))
 
     # Filter frequency and reshape to the full array.
-    frequency = frequency[frequency > 0]
-    frequency_shape = (theta.ndim - 1) * [1, ] + [-1, ]
-    frequency = frequency.reshape(frequency_shape)
+    frequency = frequency[frequency > 0].reshape((theta.ndim - 1) * [1, ] + [-1, ])
     # Fill all dimensions with the same frequency array.
     for axis in range(frequency.ndim - 1):
         frequency = np.repeat(frequency, theta.shape[axis], axis=axis)
 
     # Determine the ground impedance.
-    impedance = surface_impedance(frequency, sigma_e)
-    # Eq. 4 in Chessell (1977) (Z1 / Z2 = 1 / Zn)
-    wave_reflection = (impedance * np.sin(theta) - 1) / (impedance * np.sin(theta) + 1)
+    z_n = 1 + 9.08 * (sigma_e / frequency) ** .75 - 1j * 11.9 * (sigma_e / frequency) ** .73
+    # Calculate the plane wave reflection factor Rp (Eq. 4 in [4]_, where Zn = Z2 / Z1)
+    r_p = (z_n * np.sin(theta) - 1) / (z_n * np.sin(theta) + 1)
     # Calculate the reflection factor Q = Rp + (1-Rp)*F(w).
-    reflection_factor = wave_reflection + (1 - wave_reflection) * spherical_wave_correction(
-        numerical_distance(frequency, impedance, reflection_distance, theta))
+    q = r_p + (1 - r_p) * spherical_wave_correction(frequency, z_n, r2, theta)
 
-    ground_distance = ground_distance.reshape((*base_shape, 1))
-
+    # Coherence loss model by Arntzen [3]_.
     if isinstance(coherence_loss, tuple):
-        coherence_loss = coherence_factor(frequency,
-                                          src_xyz[2], rec_xyz[2],
-                                          direct_distance,
-                                          coherence_loss[0], coherence_loss[1],
-                                          )
-        reciprocal_factor = np.sqrt(np.abs(reflection_factor) ** 2 + 2 * np.abs(reflection_factor) * coherence_loss + 1)
-        reciprocal_factor = reciprocal_factor - np.abs(reflection_factor) * coherence_loss
-
+        coherence_loss = coherence_factor(frequency, src_xyz[2], rec_xyz[2], r1, coherence_loss[0], coherence_loss[1], )
+        reciprocal_factor = np.sqrt(np.abs(q) ** 2 + 2 * np.abs(q) * coherence_loss + 1)
+        reciprocal_factor = reciprocal_factor - np.abs(q) * coherence_loss
+    # Specific exceptions for T=1 and T=0.
     elif coherence_loss == 0:
-        reciprocal_factor = np.sqrt(direct_distance ** 2 * np.abs(reflection_factor) ** 2 / reflection_distance ** 2 + 1)
+        reciprocal_factor = np.sqrt(r1 ** 2 * np.abs(q) ** 2 / r2 ** 2 + 1)
     elif coherence_loss == 1:
         reciprocal_factor = 1
 
     else:
         raise ValueError(f'Unexpected value for parameter coherence_loss. Expected tuple[float, float] or Literal[0, 1]')
 
-    # Save memory by removing unused variables.
+    # Save memory by removing unused arrays.
     del src_xyz
     del rec_xyz
-    # Save memory by removing unused arrays.
-    del ground_distance
+    del rg
     del theta
-    del impedance
-    del wave_reflection
+    del z_n
 
     # Calculate the two terms of Eq. 3.15 in [1].
     # Ignoring the 1/r factors, since that effectively represents the spherical spreading.
-    direct_term = reciprocal_factor * np.exp(1j * (2 * np.pi * frequency / c) * direct_distance)
-    reflect_term = reflect_factor * coherence_loss * reflection_factor * np.exp(1j * (2 * np.pi * frequency / c) * reflection_distance)
+    direct_term = reciprocal_factor * np.exp(1j * (2 * np.pi * frequency / c) * r1)
+    reflect_term = reflect_factor * coherence_loss * q * np.exp(1j * (2 * np.pi * frequency / c) * r2)
 
     # Save memory by removing unused arrays.
     del frequency
 
     # Return the terms and distances. This way the atmospheric absorption can be added
-    return direct_term, reflect_term, direct_distance, reflection_distance
+    return direct_term, reflect_term, r1, r2
