@@ -1,7 +1,8 @@
 """
-Module with the implementation of the Embleton et al. [1]_ ground reflection model, with the Arntzen and Simons [2]_
-coherence loss model. Also includes the implementation of the source intensity scaling law for wind turbine blades,
-and the corresponding distributed source ground effect model, both by Pockelé et al. [3]_
+Module with the implementation of the propagation models of this auralisation code. This implementation combines:
+    1. the Embleton et al. [1]_ ground reflection model, with the Arntzen and Simons [2]_ coherence loss model,
+    2. the source intensity scaling law for wind turbine blades, proposed by Pockelé et al. [3]_,
+    3. the corresponding distributed source ground effect model by Pockelé et al. [3]_,
 
 References
 ----------
@@ -51,10 +52,11 @@ sigma_e_dict = {
     }
 
 
-def spherical_wave_correction(frequency:  np.ndarray,
-                              impedance: np.ndarray,
-                              r2: np.ndarray,
-                              theta: np.ndarray,
+def spherical_wave_correction(frequency: np.ndarray | None,
+                              impedance: np.ndarray | None,
+                              r2: np.ndarray | None,
+                              theta: np.ndarray | None,
+                              w: np.ndarray | None = None,
                               ) -> np.ndarray:
     """
     Determines the spherical wave correction factor of ground reflection.
@@ -62,13 +64,20 @@ def spherical_wave_correction(frequency:  np.ndarray,
     Parameters
     ----------
     frequency: np.ndarray
-        Frequencies at which to calculate the numerical distance (Hz)
+        Frequencies at which to calculate the numerical distance (Hz).
     impedance: np.ndarray
-        Normalised acoustic surface impedance(s) (Z), corresponding to the input frequencies, and grazing angles (-)
+        Normalised acoustic surface impedance(s) (Z), corresponding to the input frequencies, and grazing angles (-).
     r2: np.ndarray
-        Travel path lengths of reflected sound (m)
+        Travel path lengths of reflected sound (m).
     theta: np.ndarray
-        Ground grazing angles of reflected sound (rad)
+        Ground grazing angles of reflected sound (rad).
+    w: np.ndarray, optional
+        Overwrite of the numerical distance for the verification of this function.
+
+    Notes
+    -----
+    For the verification of this function, the numerical distance w is a direct input. This is the only use of the None
+    type for the other inputs.
 
     References
     ----------
@@ -79,9 +88,10 @@ def spherical_wave_correction(frequency:  np.ndarray,
         The Journal of the Acoustical Society of America, vol. 62, no. 4, pp. 825–834, Oct. 1977, doi: 10.1121/1.381603.
 
     """
-    # Compute the numerical distance w (Eq. 12 in [2]_).
-    w = .5 * 1j * (2 * np.pi * frequency / c) * r2 * ((np.sin(theta) + (1 / impedance)) ** 2)
-    w = w / (1 + (np.sin(theta) / impedance))
+    if w is None:
+        # Compute the numerical distance w (Eq. 12 in [2]_).
+        w = .5 * 1j * (2 * np.pi * frequency / c) * r2 * ((np.sin(theta) + (1 / impedance)) ** 2)
+        w = w / (1 + (np.sin(theta) / impedance))
     # Initialise the spherical wave factor.
     fw = np.zeros(w.shape, dtype=complex)
     # Filter out certain values of the numerical distance to avoid overflows and divide-by-zeros.
