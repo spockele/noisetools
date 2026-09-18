@@ -3,6 +3,7 @@ Module with the implementation of the propagation models of this auralisation co
     1. the Embleton et al. [1]_ ground reflection model, with the Arntzen and Simons [2]_ coherence loss model,
     2. the source intensity scaling law for wind turbine blades, proposed by Pockelé et al. [3]_,
     3. the corresponding distributed source ground effect model by Pockelé et al. [3]_,
+    4. the ISO model for atmospheric absorption by Bass et al. [4]_, [5]_.
 
 References
 ----------
@@ -13,7 +14,12 @@ References
     International Journal of Aeroacoustics, vol. 13, no. 5–6, pp. 449–462, Oct. 2014, doi: 10.1260/1475-472X.13.5-6.449.
 .. [3] J. S. Pockelé, R. Merino-Martinez, and M. Snellen, ‘Quantification of modelled wind turbine noise ground
     reflections’, in Documenta of Forum Acusticum 2026, Graz, Austria: European Acoustics Association (EAA), 2026.
-
+.. [4] H. E. Bass, L. C. Sutherland, and A. J. Zuckerwar, ‘Atmospheric absorption of sound: Update’,
+    The Journal of the Acoustical Society of America, vol. 88, no. 4, pp. 2019–2021, Oct. 1990,
+    doi: 10.1121/1.400176.
+.. [5] H. E. Bass, L. C. Sutherland, A. J. Zuckerwar, D. T. Blackstock, and D. M. Hester, ‘Atmospheric absorption
+    of sound: Further developments’, The Journal of the Acoustical Society of America, vol. 97, no. 1, pp. 680–683,
+    Jan. 1995, doi: 10.1121/1.412989.
 """
 
 # Copyright 2026 Josephine Pockelé
@@ -50,6 +56,63 @@ sigma_e_dict = {
     'concrete': 50e3,
     'plywood': 100e3,
     }
+
+
+def atmospheric_absorption(frequency: np.ndarray,
+                           humidity: float,
+                           pressure: float,
+                           temperature: float,
+                           ) -> np.ndarray:
+    """
+    Equation to determine the atmospheric absorption coefficient alpha (Eq. 3 in [1]_).
+
+    Parameters
+    ----------
+    frequency: numpy.ndarray
+        Frequency or array of frequencies to calculate absorption coefficient at (Hz)
+    humidity: int | float | numpy.number
+        Relative humidity (%)
+    pressure: int | float | numpy.number
+        Air pressure (Pa)
+    temperature: int | float | numpy.number
+        Air temperature (K)
+
+    Returns
+    -------
+    The atmospheric absorption coefficient(s) at the given input conditions, in the same shape as the input frequencies.
+
+    References
+    ----------
+    .. [1] H. E. Bass, L. C. Sutherland, and A. J. Zuckerwar, ‘Atmospheric absorption of sound: Update’,
+        The Journal of the Acoustical Society of America, vol. 88, no. 4, pp. 2019–2021, Oct. 1990,
+        doi: 10.1121/1.400176.
+    .. [2] H. E. Bass, L. C. Sutherland, A. J. Zuckerwar, D. T. Blackstock, and D. M. Hester, ‘Atmospheric absorption
+        of sound: Further developments’, The Journal of the Acoustical Society of America, vol. 97, no. 1, pp. 680–683,
+        Jan. 1995, doi: 10.1121/1.412989.
+
+    """
+    # Reference pressure and temperature to calculate the atmospheric absorption.
+    p_0 = 101325.
+    t_0 = 293.15
+
+    # Water vapour saturation pressure (Eq. 2 in [2]_).
+    p_sat = p_0 * 10 ** (-6.8346 * (273.16 / temperature) ** 1.261 + 4.6151)
+    # Determine absolute humidity from relative (Eq. 4 in [1]_).
+    humidity_abs = humidity * p_sat / pressure
+
+    # Nitrogen resonance frequency (Eq. 2 in [1]_).
+    f_rn = (pressure / p_0) * ((t_0 / temperature) ** .5)
+    f_rn = f_rn * (9. + 280. * humidity_abs * np.exp(-4.17 * ((t_0 / temperature) ** (1 / 3) - 1)))
+    # Oxygen resonance frequency (Eq. 3 in [1]_).
+    f_ro = (pressure / p_0) * (24. + 4.04e4 * humidity_abs * (.02 + humidity_abs) / (.391 + humidity_abs))
+
+    # Determine the terms of the absorption coefficient (Eq. 1 in [1]_).
+    term_1 = 1.84e-11 * ((pressure / p_0) ** (-1.) * (temperature / t_0) ** .5)
+    term_2 = 1.278e-2 * np.exp(-2239.1 / temperature) / (f_ro + frequency ** 2 / f_ro)
+    term_3 = 1.068e-1 * np.exp(-3352. / temperature) / (f_rn + frequency ** 2 / f_rn)
+
+    # Return the absorption coefficient
+    return (term_1 + (term_2 + term_3) * (t_0 / temperature) ** 2.5) * frequency ** 2
 
 
 def spherical_wave_correction(frequency: np.ndarray | None,
@@ -106,10 +169,10 @@ def spherical_wave_correction(frequency: np.ndarray | None,
 
 def coherence_factor(frequency: np.ndarray,
                      src_z: np.ndarray,
-                     rec_z: int | float | np.number,
+                     rec_z: float,
                      direct_distance: np.ndarray,
-                     turbulence_scale: int | float | np.number,
-                     refraction_index: int | float | np.number,
+                     turbulence_scale: float,
+                     refraction_index: float,
                      ):
     """
 
@@ -175,13 +238,14 @@ def coherence_factor(frequency: np.ndarray,
     return np.exp(-sigma_t2 * (1 - rho))
 
 
-def ground_effect_single(frequency: np.ndarray,
-                         sigma_e: int | float | np.number,
-                         src_xyz: tuple[np.ndarray, np.ndarray, np.ndarray],
-                         rec_xyz: tuple[int | float | np.number, int | float | np.number, int | float | np.number],
-                         coherence_loss: tuple[int | float | np.number, int | float | np.number] | Literal[0, 1] = 1,
-                         reflect_factor: np.ndarray | Literal[1] = 1,
-                         ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray,]:
+def propagation_single(frequency: np.ndarray,
+                       sigma_e: int | float | np.number,
+                       src_xyz: tuple[np.ndarray, np.ndarray, np.ndarray],
+                       rec_xyz: tuple[float, float, float],
+                       coherence_loss: tuple[float, float] | Literal[0, 1] = 1,
+                       atmosphere: tuple[float, float, float] | Literal[0] = 0,
+                       reflect_factor: np.ndarray | Literal[1] = 1,
+                       ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray,]:
     """
     Calculation of the acoustic ground effect (given the ground is at z=0 m) for point source-receiver pairs.
     Implementation of the model by Embleton, Piercy and Daigle [1]_, using the single-parameter impedance model by
@@ -207,6 +271,9 @@ def ground_effect_single(frequency: np.ndarray,
             p / p0 = 1 / r1 + |Q| / r2
           3) Integer 1: no coherence loss is modelled (T=1). Models the ground effect as
             p / p0 = exp(ikr1) / r1 + Q exp(ikr2) / r2
+    atmosphere: tuple[float, float, float] | Literal[0], optional (default = 0)
+        Defines the global atmospheric conditions: freestream relative humidity, air temperature, and air pressure.
+        Setting this parameter to 0 ignores the atmospheric absorption effect in the propagation model.
     reflect_factor: np.ndarray | Literal[1], optional (default = 1)
         (N+1)d numpy array containing correction factor(s) to add to the reflected signal. The correction factors
         are applied to the reflection factor Q. The first axes correspond to the axes of the src_xyz arrays, the last
@@ -270,6 +337,9 @@ def ground_effect_single(frequency: np.ndarray,
     for axis in range(frequency.ndim - 1):
         frequency = np.repeat(frequency, theta.shape[axis], axis=axis)
 
+    if isinstance(atmosphere, tuple):
+        atmosphere = atmospheric_absorption(frequency, *atmosphere)
+
     # Determine the ground impedance.
     z_n = 1 + 9.08 * (sigma_e / frequency) ** .75 - 1j * 11.9 * (sigma_e / frequency) ** .73
     # Calculate the plane wave reflection factor Rp (Eq. 4 in [4]_, where Zn = Z2 / Z1)
@@ -300,8 +370,8 @@ def ground_effect_single(frequency: np.ndarray,
 
     # Calculate the two terms of Eq. 3.15 in [1].
     # Ignoring the 1/r factors, since that effectively represents the spherical spreading.
-    direct_term = reciprocal_factor * np.exp(1j * (2 * np.pi * frequency / c) * r1)
-    reflect_term = reflect_factor * coherence_loss * q * np.exp(1j * (2 * np.pi * frequency / c) * r2)
+    direct_term = reciprocal_factor * np.exp((1j * (2 * np.pi * frequency / c) + atmosphere / 2) * r1)
+    reflect_term = reflect_factor * coherence_loss * q * np.exp((1j * (2 * np.pi * frequency / c) + atmosphere / 2) * r2)
 
     # Save memory by removing unused arrays.
     del frequency

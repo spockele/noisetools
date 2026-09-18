@@ -44,7 +44,7 @@ import noisetools.hawc2 as h2
 
 from .atmospheric_absorption import *
 from .sound_reconstruction import *
-from .ground_reflection import *
+from .propagation import *
 from .hawc2_connect import *
 
 
@@ -275,6 +275,14 @@ class WinTAurCase(wt.WinTAurCase):
                                                                  start_at='hawc2'
                                                                  )
 
+            if self['conditions']['turb'] in ('weak', 'medium', 'strong'):
+                turb: tuple[float, float] = {'weak': (np.clip(abs(obs_pos[2]), 1., 9.), 1e-6),
+                                                       'medium': (np.clip(abs(obs_pos[2]), 1., 9.), 1e-5),
+                                                       'strong': (np.clip(abs(obs_pos[2]), 1., 9.), 1e-4),
+                                                       }[self['conditions']['turb']]
+            else:
+                turb: Literal[0, 1] = int(self['conditions']['turb'])
+
             # Define the expected hop size.
             nhop = int(self['reconstruction']['fs'] * (h2_info.index[1] - h2_info.index[0])) + 1
             # Calculate the expected signal length.
@@ -309,15 +317,13 @@ class WinTAurCase(wt.WinTAurCase):
                                           fs=self['reconstruction']['fs'],
                                           overlap=self['reconstruction']['overlap']
                                           )
-                    alpha = atm_alpha(stft.f, self['conditions']['humi'],
-                                      self['conditions']['pres'], self['conditions']['temp'],
-                                      )
 
                     # Interpolate the HAWC2 output to the required frequency resolution.
                     psd_direct: pd.DataFrame = np.sqrt(broadband_interpolation(psd, stft))
                     # Generate the random phase for the transmitted signal.
                     phase_direct = pd.DataFrame(broadband_phase(psd_direct.shape, phase='random', rng=rng),
-                                                index=psd_direct.index, columns=psd_direct.columns)
+                                                index=psd_direct.index, columns=psd_direct.columns
+                                                )
 
                     # Make a deep copy of the PSD and phase for the reflected signal.
                     psd_reflect = psd_direct.copy(deep=True)
@@ -331,16 +337,14 @@ class WinTAurCase(wt.WinTAurCase):
                     # Set the source position.
                     src_pos = (x, y, z)
                     # Calculate the ground reflection for this timestep
-                    direct_term, reflect_term, direct_dist, reflect_dist = ground_effect_single(
-                        stft.f, sigma_e_dict[self['conditions']['grnd']], src_pos, tuple(obs_pos)
+                    direct_term, reflect_term, direct_dist, reflect_dist = propagation_single(
+                        stft.f, sigma_e_dict[self['conditions']['grnd']], src_pos, tuple(obs_pos),
+                        turb, (self['conditions']['humi'], self['conditions']['temp'], self['conditions']['pres'])
                     )
                     psd_direct.loc[stft.f > 0, :] *= np.abs(direct_term).T
                     psd_reflect.loc[stft.f > 0, :] *= np.abs(reflect_term).T
                     phase_direct.loc[stft.f > 0, :] += np.angle(direct_term).T
                     phase_reflect.loc[stft.f > 0, :] += np.angle(reflect_term).T
-
-                    psd_direct.loc[:, :] *= np.exp(-alpha.reshape((1, -1)) * direct_dist / 2.).T
-                    psd_reflect.loc[:, :] *= np.exp(-alpha.reshape((1, -1)) * reflect_dist / 2.).T
 
                     # Add the direct signal to its list.
                     sig_direct[blade - 1] = broadband_synthesis(psd_direct, delta_phase=phase_direct,
