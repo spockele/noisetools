@@ -42,7 +42,6 @@ import os
 import noisetools.wintaur as wt
 import noisetools.hawc2 as h2
 
-from .atmospheric_absorption import *
 from .sound_reconstruction import *
 from .propagation import *
 from .hawc2_connect import *
