@@ -20,6 +20,7 @@ References
 .. [5] H. E. Bass, L. C. Sutherland, A. J. Zuckerwar, D. T. Blackstock, and D. M. Hester, ‘Atmospheric absorption
     of sound: Further developments’, The Journal of the Acoustical Society of America, vol. 97, no. 1, pp. 680–683,
     Jan. 1995, doi: 10.1121/1.412989.
+
 """
 
 # Copyright 2026 Josephine Pockelé
@@ -56,6 +57,60 @@ sigma_e_dict = {
     'concrete': 50e3,
     'plywood': 100e3,
     }
+
+
+def source_intensity_scaling(station_rr: np.ndarray,
+                             rotor_radius: float,
+                             rotor_speed: float,
+                             tip_speeed_ratio: float,
+                             ae_fpath: str,
+                             aeset: int=1,
+                             ) -> np.ndarray:
+    """
+    Calculate the source intensity scaling law for a wind turbine rotor blade.
+
+    Parameters
+    ----------
+    station_rr: np.ndarray
+        Array with positions of blade stations (as r/R) for which to calculate the scaling law. Should be 0 <= r/R <= 1.
+    rotor_radius: float
+        Total rotor radius of the wind turbine.
+    rotor_speed: float
+        Rotational speed of the turbine rotor (rad/s).
+    tip_speeed_ratio: float
+        Tip-speed ratio of the turbine blade (-).
+    ae_fpath: str
+        File path of the HAWC2 aerodynamic definition of the turbine blade.
+    aeset: int, optional (default=1)
+        Selects the aerodynamic set from the HAWC2 definition file.
+
+    Returns
+    -------
+    np.ndarray containing the scaling law values at the input blade stations. Same shape as rr.
+    """
+    # Determine the tip speed.
+    tip_speed = rotor_speed * rotor_radius
+    # Determine the flow speed from the TSR.
+    flow_speed = tip_speed / tip_speeed_ratio
+    # Determine the local flow speed over the blade section, using the velocity triangle.
+    section_speed = np.sqrt((station_rr * tip_speed) ** 2 + flow_speed ** 2)
+
+    # Read the aerodynamic blade design from the HAWC2 input file.
+    ae_dat = read_hawc2_aedata(ae_fpath, aeset=aeset)
+    # Adjust the blade stations to account for the rotor hub.
+    ae_dat.index = ae_dat.index + rotor_radius - ae_dat.index[-1]
+    # Interpolate the HAWC2 file to find c/R.
+    chord_ratio = np.interp(rotor_radius * station_rr, ae_dat.index.to_numpy(), ae_dat['c'].to_numpy()) / rotor_radius
+
+    # Approximate the Reynolds number at the blade stations, based on the chord length.
+    reynolds = section_speed * chord_ratio * rotor_radius * 1.225 / 1.79e-5
+
+    # Approximate the boundary layer thickness.
+    delta_star = np.zeros(station_rr.shape)
+    delta_star[reynolds > 0] = chord_ratio[reynolds > 0] * .376 * (reynolds[reynolds > 0]) ** (-.2)
+
+    # Return the scaling law.
+    return delta_star * (rotor_radius * chord_ratio) ** 2 * (section_speed / c) ** 5
 
 
 def atmospheric_absorption(frequency: np.ndarray,
@@ -247,9 +302,12 @@ def propagation_single(frequency: np.ndarray,
                        reflect_factor: np.ndarray | Literal[1] = 1,
                        ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray,]:
     """
-    Calculation of the acoustic ground effect (given the ground is at z=0 m) for point source-receiver pairs.
+    Calculation of the acoustic propagation effects (given the ground is at z=0 m) for multiple source-receiver pairs.
     Implementation of the model by Embleton, Piercy and Daigle [1]_, using the single-parameter impedance model by
-    Delany and Bazley [2]_. This code also includes the coherence loss model by Arntzen and Simons [3]_.
+    Delany and Bazley [2]_. This code also includes the coherence loss model by Arntzen and Simons [3]_. Some equations
+    for the spherical wave corrections are taken from Chessell [4]_.
+    This code also includes the atmospheric absorption model by Bass et al. [5]_, [6]_ (similar to ISO model), applied
+    to the direct and reflected propagation paths, separately.
 
     Parameters
     ----------
@@ -299,6 +357,12 @@ def propagation_single(frequency: np.ndarray,
         doi: 10.1260/1475-472X.13.5-6.449.
     .. [4] C. I. Chessell, ‘Propagation of noise along a finite impedance boundary’,
         The Journal of the Acoustical Society of America, vol. 62, no. 4, pp. 825–834, Oct. 1977, doi: 10.1121/1.381603.
+    .. [5] H. E. Bass, L. C. Sutherland, and A. J. Zuckerwar, ‘Atmospheric absorption of sound: Update’,
+        The Journal of the Acoustical Society of America, vol. 88, no. 4, pp. 2019–2021, Oct. 1990,
+        doi: 10.1121/1.400176.
+    .. [6] H. E. Bass, L. C. Sutherland, A. J. Zuckerwar, D. T. Blackstock, and D. M. Hester, ‘Atmospheric absorption
+        of sound: Further developments’, The Journal of the Acoustical Society of America, vol. 97, no. 1, pp. 680–683,
+        Jan. 1995, doi: 10.1121/1.412989.
 
     """
     # Make sure the input coordinates have enough values.
@@ -378,3 +442,67 @@ def propagation_single(frequency: np.ndarray,
 
     # Return the terms and distances. This way the atmospheric absorption can be added
     return direct_term, reflect_term, r1, r2
+
+
+def propagation_multiple(frequency: np.ndarray,
+                         sigma_e: int | float | np.number,
+                         src_xyz: tuple[np.ndarray, np.ndarray, np.ndarray],
+                         rec_xyz: tuple[float, float, float],
+                         pressure_distribution: np.ndarray,
+                         coherence_loss: tuple[float, float] | Literal[0, 1] = 1,
+                         atmosphere: tuple[float, float, float] | Literal[0] = 0,
+                         reflect_factor: np.ndarray | Literal[1] = 1,
+                         ) -> tuple[np.ndarray, np.ndarray]:
+    """
+
+    Parameters
+    ----------
+    frequency: np.ndarray
+        1d numpy array of frequencies at which to calculate the ground reflection coefficient(s) (Hz)
+    sigma_e: int | float | np.number
+        Effective flow resitivity of surface (kPa s / m2)
+    src_xyz: tuple[np.ndarray, np.ndarray, np.ndarray]
+        Three Nd numpy arrays containing the coordinates of the source locations (x, y, z) (m)
+        The shapes of these arrays should match exactly!
+    rec_xyz: tuple[int | float | np.number, int | float | np.number, int | float | np.number]
+        Tuple containing the coordinate of the receiver location (x, y, z) (m)
+    pressure_distribution: np.ndarray
+        Nd numpy array defining the pressure distribution of the sources defined by src_xyz. The shape of this array
+        must exactly match the shape of the coordinate arrays.
+    coherence_loss: tuple[int | float | np.number, int | float | np.number] | Literal[0, 1], optional (default = 1)
+        Parameter to set the coherence loss modelling to account for the turbulent atmosphere. There are three options:
+          1) Tuple defining the outer scale of turbulence (m), and fluctuating index of refraction of the turbulence.
+            These parameters are used to calculate the turbulence coherence loss factor T and reciprocate factor R,
+            as defined by Arntzen and Simons [3]_.
+          2) Integer 0: applies full coherence loss (T=0) to the ground effect. Effectively reduces the ground effect to
+            p / p0 = 1 / r1 + |Q| / r2
+          3) Integer 1: no coherence loss is modelled (T=1). Models the ground effect as
+            p / p0 = exp(ikr1) / r1 + Q exp(ikr2) / r2
+    atmosphere: tuple[float, float, float] | Literal[0], optional (default = 0)
+        Defines the global atmospheric conditions: freestream relative humidity, air temperature, and air pressure.
+        Setting this parameter to 0 ignores the atmospheric absorption effect in the propagation model.
+    reflect_factor: np.ndarray | Literal[1], optional (default = 1)
+        (N+1)d numpy array containing correction factor(s) to add to the reflected signal. The correction factors
+        are applied to the reflection factor Q. The first axes correspond to the axes of the src_xyz arrays, the last
+        axis corresponds to the frequency array.
+
+    Returns
+    -------
+    1d numpy array with the total propagation effect at the receiver, summed over all sources.
+    1d numpy array with the spherical spreading effect at the receiver, summed over all sources.
+
+    """
+    p1, p2, r1, r2 = propagation_single(frequency, sigma_e, src_xyz, rec_xyz,
+                                        coherence_loss, atmosphere, reflect_factor
+                                        )
+
+    sum_axes = tuple(range(src_xyz[0].ndim))
+
+    p_p0 = np.sum(np.abs(pressure_distribution.reshape((*src_xyz[0].shape, -1)) * (p1 / r1 + p2 / r2)) ** 2,
+                  axis=sum_axes,
+                  )
+    ps_p0 = np.sum(np.abs(pressure_distribution.reshape((*src_xyz[0].shape, -1)) / r1) ** 2,
+                   axis=sum_axes,
+                   )
+
+    return p_p0, ps_p0
