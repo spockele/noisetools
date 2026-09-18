@@ -370,8 +370,8 @@ def propagation_single(frequency: np.ndarray,
 
     # Calculate the two terms of Eq. 3.15 in [1].
     # Ignoring the 1/r factors, since that effectively represents the spherical spreading.
-    direct_term = reciprocal_factor * np.exp((1j * (2 * np.pi * frequency / c) + atmosphere / 2) * r1)
-    reflect_term = reflect_factor * coherence_loss * q * np.exp((1j * (2 * np.pi * frequency / c) + atmosphere / 2) * r2)
+    direct_term = reciprocal_factor * np.exp((1j * (2 * np.pi * frequency / c) - atmosphere / 2) * r1)
+    reflect_term = reflect_factor * coherence_loss * q * np.exp((1j * (2 * np.pi * frequency / c) - atmosphere / 2) * r2)
 
     # Save memory by removing unused arrays.
     del frequency
