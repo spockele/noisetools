@@ -24,11 +24,12 @@ __all__ = ['broadband_synthesis', 'broadband_stft', 'broadband_phase', 'broadban
 
 
 def broadband_synthesis(amplitude: pd.DataFrame | np.ndarray,
-                        delta_phase: pd.DataFrame | np.ndarray = None,
-                        f: np.ndarray = None,
-                        t: np.ndarray = None,
+                        delta_phase: pd.DataFrame | np.ndarray | None = None,
+                        f: np.ndarray | None = None,
+                        t: np.ndarray | None = None,
                         phase: str = 'random',
-                        stft: spsig.ShortTimeFFT = None,
+                        rng: np.random.Generator | None = None,
+                        stft: spsig.ShortTimeFFT | None = None,
                         fs: int | float | np.number = 48e3,
                         window: str | tuple | float = 'hann',
                         overlap: int | np.integer = 2,
@@ -57,6 +58,8 @@ def broadband_synthesis(amplitude: pd.DataFrame | np.ndarray,
         String to represent one of the built-in phase spectrogram generators:
             - 'zeros': zero phase for all frequencies.
             - 'random': uniformly distributed random phase for all frequencies (zero at f = fs / 2 and f = 0).
+    rng: numpy.random.Generator, optional
+        Random number generator to generate phase under the phase='random' setting.
     stft: scipy.signal.ShortTimeFFT, optional
         STFT instance from scipy.signal to be used for reconstruction. In case it is provided, the parameters
         fs, window and overlap will be ignored. It is assumed the delta_t of the amplitude spectrogram and the given
@@ -66,7 +69,7 @@ def broadband_synthesis(amplitude: pd.DataFrame | np.ndarray,
     window: str | tuple | float, optional (default='hann')
         Parameters passed to `scipy.signal.get_window`.
             - For windows with no parameters, it may be a string (e.g., ``'hann'``),
-            - For parametrized windows a tuple, (e.g., ``('gaussian', 2.)``),
+            - For parameterised windows a tuple, (e.g., ``('gaussian', 2.)``),
             - Or a single float specifying the shape parameter of a kaiser window
                 (i.e. ``4.``  and ``('kaiser', 4.)`` are equal.
         See `scipy.signal.get_window` for more details.
@@ -126,12 +129,13 @@ def broadband_synthesis(amplitude: pd.DataFrame | np.ndarray,
         stft = broadband_stft(delta_t, fs, window, overlap)
 
     if amplitude.index.size != stft.f.size or not np.all(np.isclose(amplitude.index, stft.f, atol=1e-9)):
-        amplitude_int = broadband_interpolation(amplitude, stft)
+        amplitude_int = broadband_interpolation(amplitude ** 2, stft) ** .5
     else:
         amplitude_int = amplitude.copy(deep=True)
 
-    phase = pd.DataFrame(broadband_phase(amplitude_int.shape, phase),
-                         index=amplitude_int.index, columns=amplitude_int.columns)
+    phase = pd.DataFrame(broadband_phase(amplitude_int.shape, phase, rng),
+                         index=amplitude_int.index, columns=amplitude_int.columns
+                         )
 
     if delta_phase is not None:
         phase += delta_phase
@@ -144,7 +148,7 @@ def broadband_synthesis(amplitude: pd.DataFrame | np.ndarray,
 
 
 def broadband_interpolation(amplitude: pd.DataFrame,
-                            stft: spsig.ShortTimeFFT = None,
+                            stft: spsig.ShortTimeFFT,
                             ) -> pd.DataFrame:
     """
 
@@ -175,7 +179,7 @@ def broadband_interpolation(amplitude: pd.DataFrame,
 
 def broadband_phase(shape: tuple[int, int],
                     phase: str = 'random',
-                    rng: np.random.Generator = None,
+                    rng: np.random.Generator | None = None,
                     ) -> np.ndarray:
     """
 
