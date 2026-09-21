@@ -40,7 +40,7 @@ def simulate_hawc2_noise(model_path: str | os.PathLike,
     htc_filename: str | os.PathLike
         Name of the base HTC file for the HAWC2 simulation. This is relative to 'model_path'.
     case_name: str
-        String giving a name to this specific simulation run. Will be used for the output files.
+        String giving a name to this specific simulation run.
     noise_mode: int, optional (default=3)
         Noise mode for the final calculation of noise, after generating the HAWC2 aero noise store file.
         This should be either ``3`` or ``4``. Defaults to 3.
@@ -73,7 +73,7 @@ def simulate_hawc2_noise(model_path: str | os.PathLike,
             print(f'\tRunning HAWC2 aeroelastic simulation...')
             htc.simulate(HAWC2_PATH)
         except Exception as e:
-            print(f'Caught exception when running HAWC2 noise simulation: {e}.')
+            print(f'\tCaught exception when running HAWC2 noise simulation:\n\n{e}\n')
 
     # Run the HAWC2 noise simulation with the desired noise mode.
     htc.aero.aero_noise.noise_mode = noise_mode
@@ -81,7 +81,7 @@ def simulate_hawc2_noise(model_path: str | os.PathLike,
         print(f'\tRunning HAWC2 aeroacoustic post-processing...')
         htc.simulate(HAWC2_PATH)
     except Exception as e:
-        print(f'Caught exception when running HAWC2 noise simulation: {e}.')
+        print(f'\tCaught exception when running HAWC2 noise simulation:\n\n{e}\n')
 
     log_file: str = htc.simulation.logfile.values[0]
     res_file: str = htc.output.filename.values[0]

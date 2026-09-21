@@ -59,10 +59,31 @@ class WinTAurCase(wt.WinTAurCase):
         """
         Run the HAWC2 noise simulation for this case.
         """
+
         # Set the paths of the HAWC2 model and htc file.
         model_path: str = os.path.abspath(self.project_path)
         htc_path: str = os.path.join(model_path, self['hawc2_noise']['base_htc'])
-        htc_outpath = os.path.join(model_path, 'htc', f'{self.case_name}.htc')
+        htc_outpath = os.path.join(model_path, 'htc', f'{self['hawc2_noise']['fname']}.htc')
+
+        # Check if the aero-acoustic post-processing results already exist.
+        if os.path.exists(h2.fname_hawc2_noise_psd(model_path, f'./res/{self['hawc2_noise']['fname']}', 1)):
+            # Ask if the simulation should be run again.
+            print(f'\tHAWC2 noise results already exist for this case!')
+            rerun = input(f'\tDo you want to re-run the aero-acoustic post-processing (y/n)? ').lower()
+            # If not, quit this function.
+            if not rerun or rerun in ('no', 'n', 'false', '0'):
+                return
+
+        # If the noise store file already exist, ask if the aero-elastic simulation should be run again.
+        elif os.path.exists(os.path.join(model_path, 'res', f'{self['hawc2_noise']['fname']}_noise_store.dat')):
+            print(f'\tHAWC2 aero-elastic simulation results already exist for this case!')
+            rerun = input(f'\tDo you want to re-run the aero-elastic simulation (y/n)? ').lower()
+
+        else:
+            rerun = 'yes'
+
+        rerun = rerun in ('yes', 'y', 'true', '1')
+
         # Load the base htc file.
         base_htc = hawc2.HTCFile(filename=htc_path, modelpath=model_path)
         # Create the new htc file
@@ -86,7 +107,7 @@ class WinTAurCase(wt.WinTAurCase):
                         members={'time_stop': self['hawc2_noise']['time'][1],
                                  'solvertype': 1,
                                  'on_no_convergence': 'continue',
-                                 'logfile': f'./log/{self.case_name}.log',
+                                 'logfile': f'./log/{self['hawc2_noise']['fname']}.log',
                                  }
                         )
         htc.simulation.add_section(section_name='newmark',
@@ -174,7 +195,7 @@ class WinTAurCase(wt.WinTAurCase):
                                       'trailing_edge_noise': 5,
                                       'stall_noise': 1,
                                       'tip_noise': 0,
-                                      'output_filename': self.case_name,
+                                      'output_filename': self['hawc2_noise']['fname'],
                                       }
                              )
 
@@ -188,7 +209,7 @@ class WinTAurCase(wt.WinTAurCase):
         # Save the microphone name mapping to the microphones folder.
         if not os.path.isdir(f'{self.project_path}/microphones'):
             os.mkdir(f'{self.project_path}/microphones')
-        mapping.to_csv(f'{self.project_path}/microphones/{self.case_name}.csv')
+        mapping.to_csv(f'{self.project_path}/microphones/{self['hawc2_noise']['fname']}.csv')
 
         # Add the dll section
         htc.add_section(section_name='dll', section=base_htc.dll)
@@ -196,7 +217,7 @@ class WinTAurCase(wt.WinTAurCase):
         # Create a new output section.
         htc.add_section(section_name='output', )
         # Change the name of the output files.
-        htc.output.filename = f'./res/{self.case_name}'
+        htc.output.filename = f'./res/{self['hawc2_noise']['fname']}'
         # Add the time vector.
         htc.output.add_sensor('general', 'time')
 
@@ -238,14 +259,14 @@ class WinTAurCase(wt.WinTAurCase):
         # Save the htc file
         htc.save(htc_outpath)
         # Run HAWC2 simulation
-        simulate_hawc2_noise(model_path, htc.filename, self.case_name,
-                             # reset_noise_store=True
+        simulate_hawc2_noise(model_path, htc.filename, self['hawc2_noise']['fname'],
+                             reset_noise_store=rerun,
                              )
 
         # Remove SPL output files, since they are not required for WinTAur Lite.
         if self['hawc2_noise']['rm_spl_files']:
             res_path = os.path.join(self.project_path, 'res')
-            spl_files = [fname for fname in os.listdir(res_path) if 'spl' in fname and self.case_name in fname]
+            spl_files = [fname for fname in os.listdir(res_path) if 'spl' in fname and self['hawc2_noise']['fname'] in fname]
             for fname in spl_files:
                 os.remove(os.path.join(res_path, fname))
 
@@ -261,16 +282,16 @@ class WinTAurCase(wt.WinTAurCase):
         if not os.path.exists(self.wav_path):
             os.mkdir(self.wav_path)
 
-        sel, dat = h2.read_hawc2_res(self.project_path, f'./res/{self.case_name}', numbered_columns=True)
+        sel, dat = h2.read_hawc2_res(self.project_path, f'./res/{self['hawc2_noise']['fname']}', numbered_columns=True)
 
         # Loop over the existing microphone outputs of the HAWC2 noise output
         mic = 1
-        while os.path.exists(h2.fname_hawc2_noise_psd(self.project_path, self.case_name, mic)):
+        while os.path.exists(h2.fname_hawc2_noise_psd(self.project_path, self['hawc2_noise']['fname'], mic)):
             # Set up the random number generator
             rng = np.random.default_rng(self['reconstruction']['seed'])
             print(f'\tAuralising noise for observer position {mic}.')
             # Load the noise file.
-            h2_noise, h2_info, obs_pos = h2.read_hawc2_noise_psd(self.project_path, self.case_name, mic,
+            h2_noise, h2_info, obs_pos = h2.read_hawc2_noise_psd(self.project_path, self['hawc2_noise']['fname'], mic,
                                                                  start_at='hawc2'
                                                                  )
 
@@ -358,7 +379,7 @@ class WinTAurCase(wt.WinTAurCase):
                 sig_final = np.sum(sig_direct, axis=0) + np.sum(sig_reflect, axis=0)
 
                 # Set the full wav path for this case.
-                if mechanism == 'All':
+                if mechanism == 'Total':
                     wav_path = self.base_wav_path + f'_mic{mic}.wav'
                 else:
                     wav_path = self.base_wav_path + f'_mic{mic}_{mechanism}.wav'
