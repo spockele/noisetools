@@ -59,10 +59,10 @@ sigma_e_dict = {
     }
 
 
-def source_intensity_scaling(station_rr: np.ndarray,
-                             rotor_radius: float,
+def source_intensity_scaling(station_r: np.ndarray,
                              rotor_speed: float,
-                             tip_speeed_ratio: float,
+                             flow_speed: float,
+                             hub_r: float,
                              ae_fpath: str,
                              aeset: int=1,
                              ) -> np.ndarray:
@@ -71,14 +71,14 @@ def source_intensity_scaling(station_rr: np.ndarray,
 
     Parameters
     ----------
-    station_rr: np.ndarray
-        Array with positions of blade stations (as r/R) for which to calculate the scaling law. Should be 0 <= r/R <= 1.
-    rotor_radius: float
-        Total rotor radius of the wind turbine.
-    rotor_speed: float
+    station_r: np.ndarray
+        Array with blade stations (as radius in m) for which to calculate the scaling law. Should be 0 <= r <= R.
+    rotor_speed: np.ndarray
         Rotational speed of the turbine rotor (rad/s).
-    tip_speeed_ratio: float
+    flow_speed: np.ndarray
         Tip-speed ratio of the turbine blade (-).
+    hub_r: float
+        Radius of the wind turbine hub.
     ae_fpath: str
         File path of the HAWC2 aerodynamic definition of the turbine blade.
     aeset: int, optional (default=1)
@@ -88,29 +88,23 @@ def source_intensity_scaling(station_rr: np.ndarray,
     -------
     np.ndarray containing the scaling law values at the input blade stations. Same shape as rr.
     """
-    # Determine the tip speed.
-    tip_speed = rotor_speed * rotor_radius
-    # Determine the flow speed from the TSR.
-    flow_speed = tip_speed / tip_speeed_ratio
-    # Determine the local flow speed over the blade section, using the velocity triangle.
-    section_speed = np.sqrt((station_rr * tip_speed) ** 2 + flow_speed ** 2)
-
     # Read the aerodynamic blade design from the HAWC2 input file.
     ae_dat = read_hawc2_aedata(ae_fpath, aeset=aeset)
-    # Adjust the blade stations to account for the rotor hub.
-    ae_dat.index = ae_dat.index + rotor_radius - ae_dat.index[-1]
     # Interpolate the HAWC2 file to find c/R.
-    chord_ratio = np.interp(rotor_radius * station_rr, ae_dat.index.to_numpy(), ae_dat['c'].to_numpy()) / rotor_radius
+    chord = np.interp(station_r, ae_dat.index.to_numpy(), ae_dat['c'].to_numpy())
+
+    # Determine the local flow speed over the blade section, using the velocity triangle.
+    section_speed = np.sqrt(((station_r + hub_r) * rotor_speed) ** 2 + flow_speed ** 2)
 
     # Approximate the Reynolds number at the blade stations, based on the chord length.
-    reynolds = section_speed * chord_ratio * rotor_radius * 1.225 / 1.79e-5
+    reynolds = section_speed * chord * 1.225 / 1.79e-5
 
     # Approximate the boundary layer thickness.
-    delta_star = np.zeros(station_rr.shape)
-    delta_star[reynolds > 0] = chord_ratio[reynolds > 0] * .376 * (reynolds[reynolds > 0]) ** (-.2)
+    delta_star = np.zeros(reynolds.shape)
+    delta_star[reynolds > 0] = .376 * chord[reynolds > 0] * (reynolds[reynolds > 0]) ** (-.2)
 
     # Return the scaling law.
-    return delta_star * (rotor_radius * chord_ratio) ** 2 * (section_speed / c) ** 5
+    return delta_star * chord ** 2 * (section_speed / c) ** 5
 
 
 def atmospheric_absorption(frequency: np.ndarray,
@@ -330,7 +324,7 @@ def propagation_single(frequency: np.ndarray,
           3) Integer 1: no coherence loss is modelled (T=1). Models the ground effect as
             p / p0 = exp(ikr1) / r1 + Q exp(ikr2) / r2
     atmosphere: tuple[float, float, float] | Literal[0], optional (default = 0)
-        Defines the global atmospheric conditions: freestream relative humidity, air temperature, and air pressure.
+        Defines the global atmospheric conditions: freestream relative humidity (%), air pressure (Pa), and air temperature (K).
         Setting this parameter to 0 ignores the atmospheric absorption effect in the propagation model.
     reflect_factor: np.ndarray | Literal[1], optional (default = 1)
         (N+1)d numpy array containing correction factor(s) to add to the reflected signal. The correction factors
@@ -479,7 +473,7 @@ def propagation_multiple(frequency: np.ndarray,
           3) Integer 1: no coherence loss is modelled (T=1). Models the ground effect as
             p / p0 = exp(ikr1) / r1 + Q exp(ikr2) / r2
     atmosphere: tuple[float, float, float] | Literal[0], optional (default = 0)
-        Defines the global atmospheric conditions: freestream relative humidity, air temperature, and air pressure.
+        Defines the global atmospheric conditions: freestream relative humidity (%), air pressure (Pa), and air temperature (K).
         Setting this parameter to 0 ignores the atmospheric absorption effect in the propagation model.
     reflect_factor: np.ndarray | Literal[1], optional (default = 1)
         (N+1)d numpy array containing correction factor(s) to add to the reflected signal. The correction factors

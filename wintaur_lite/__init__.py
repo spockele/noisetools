@@ -16,7 +16,9 @@ References
     sound: Further developments’, The Journal of the Acoustical Society of America, vol. 97, no. 1, pp. 680–683,
     Jan. 1995, doi: 10.1121/1.412989.
 """
+from typing import Any
 
+import matplotlib.pyplot as plt
 # Copyright 2026 Josephine Pockelé
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -33,6 +35,9 @@ References
 
 from configobj.validate import Validator
 from configobj import ConfigObj
+import scipy.interpolate as spint
+import scipy.signal as spsig
+from typing import Literal
 import scipy.io as spio
 from wetb import hawc2
 import pandas as pd
@@ -42,9 +47,12 @@ import os
 import noisetools.wintaur as wt
 import noisetools.hawc2 as h2
 
-from .sound_reconstruction import *
-from .propagation import *
-from .hawc2_connect import *
+from .sound_reconstruction import broadband_synthesis, broadband_interpolation, broadband_phase, broadband_stft
+from .propagation import (propagation_single, propagation_multiple,
+                          source_intensity_scaling, atmospheric_absorption,
+                          sigma_e_dict, c,
+                          )
+from .hawc2_connect import simulate_hawc2_noise
 
 
 # Define the WinTAurCase configspec.
@@ -59,17 +67,17 @@ class WinTAurCase(wt.WinTAurCase):
         """
         Run the HAWC2 noise simulation for this case.
         """
-
         # Set the paths of the HAWC2 model and htc file.
         model_path: str = os.path.abspath(self.project_path)
         htc_path: str = os.path.join(model_path, self['hawc2_noise']['base_htc'])
         htc_outpath = os.path.join(model_path, 'htc', f'{self['hawc2_noise']['fname']}.htc')
 
         # Check if the aero-acoustic post-processing results already exist.
-        if os.path.exists(h2.fname_hawc2_noise_psd(model_path, f'./res/{self['hawc2_noise']['fname']}', 1)):
+        if os.path.exists(h2.fname_hawc2_noise_psd(model_path, f'{self['hawc2_noise']['fname']}', 1)):
             # Ask if the simulation should be run again.
             print(f'\tHAWC2 noise results already exist for this case!')
             rerun = input(f'\tDo you want to re-run the aero-acoustic post-processing (y/n)? ').lower()
+            print()
             # If not, quit this function.
             if not rerun or rerun in ('no', 'n', 'false', '0'):
                 return
@@ -78,6 +86,7 @@ class WinTAurCase(wt.WinTAurCase):
         elif os.path.exists(os.path.join(model_path, 'res', f'{self['hawc2_noise']['fname']}_noise_store.dat')):
             print(f'\tHAWC2 aero-elastic simulation results already exist for this case!')
             rerun = input(f'\tDo you want to re-run the aero-elastic simulation (y/n)? ').lower()
+            print()
 
         else:
             rerun = 'yes'
@@ -172,12 +181,18 @@ class WinTAurCase(wt.WinTAurCase):
         # Add the aero section.
         htc.add_section(section_name='aero', section=base_htc.aero.copy())
 
-        # Ensure a cosine distribution of the correct number of aerodynamic calculation points.
+        # Ensure the selected distribution of the correct number of aerodynamic calculation points.
         del htc.aero.aerosections
         del htc.aero.aero_distribution
 
         htc.aero.add_line(name='aerosections', values=[self['hawc2_noise']['aerosections'], ])
-        htc.aero.add_line(name='aero_distribution', values=['cosine', ])
+        htc.aero.add_line(name='aero_distribution', values=[self['hawc2_noise']['aero_distribution'], ])
+
+        del htc.aero.ae_filename
+        del htc.aero.ae_sets
+
+        htc.aero.add_line(name='ae_filename', values=[self['hawc2_noise']['ae_filename'], ])
+        htc.aero.add_line(name='ae_sets', values=3 * [self['hawc2_noise']['ae_set'], ])
 
         # Add the base aeronoise section.
         htc.aero.add_section(section_name='aero_noise',
@@ -230,22 +245,10 @@ class WinTAurCase(wt.WinTAurCase):
             for xyz in range(1, 3 + 1):
                 htc.output.add_sensor('aero', 'position', [3, blade, xyz, r_virtual_source])
 
-        # Define the HAWC2 aerodynamic calculation points in r/R, following a cosine distribution.
-        base_stations = np.linspace(0, 1, self['hawc2_noise']['aerosections'], dtype=float)
-
-        if self['hawc2_noise']['aero_distribution'] == 'cosine':
-            blade_stations = .5 * (1 - np.cos(np.pi * base_stations))
-        elif self['hawc2_noise']['aero_distribution'] != 'linear':
-            blade_stations = base_stations
-
-        # Convert calculation points to radial positions.
-        blade_stations *= (self['propagation']['rotor_diameter'] - self['propagation']['hub_diameter']) / 2
-        blade_stations = np.round(blade_stations, 2)
-
         # Add blade position tracking to the HAWC2 output for the distributed source correction model.
         for blade in range(1, 3 + 1):
             for xyz in range(1, 3 + 1):
-                for station in blade_stations:
+                for station in self.blade_stations:
                     htc.output.add_sensor('aero', 'position', [3, blade, xyz, station])
 
         # Add extra aerodynamic outputs to be able to check later.
@@ -269,6 +272,22 @@ class WinTAurCase(wt.WinTAurCase):
             spl_files = [fname for fname in os.listdir(res_path) if 'spl' in fname and self['hawc2_noise']['fname'] in fname]
             for fname in spl_files:
                 os.remove(os.path.join(res_path, fname))
+
+    @property
+    def blade_stations(self) -> np.ndarray:
+        # Define the HAWC2 aerodynamic calculation points in r/R, following a cosine distribution.
+        base_stations = np.linspace(0, 1, self['hawc2_noise']['aerosections'], dtype=float)
+
+        if self['hawc2_noise']['aero_distribution'] == 'cosine':
+            blade_stations = .5 * (1 - np.cos(np.pi * base_stations))
+        elif self['hawc2_noise']['aero_distribution'] == 'linear':
+            blade_stations = base_stations
+
+        # Convert calculation points to radial positions.
+        blade_stations *= (self['propagation']['rotor_diameter'] - self['propagation']['hub_diameter']) / 2
+        blade_stations = np.round(blade_stations, 2)
+
+        return blade_stations
 
     def run(self) -> None:
         """
@@ -296,9 +315,11 @@ class WinTAurCase(wt.WinTAurCase):
                                                                  )
 
             if self['conditions']['turb'] in ('weak', 'medium', 'strong'):
-                turb: tuple[float, float] = {'weak': (np.clip(abs(obs_pos[2]), 1., 9.), 1e-6),
-                                                       'medium': (np.clip(abs(obs_pos[2]), 1., 9.), 1e-5),
-                                                       'strong': (np.clip(abs(obs_pos[2]), 1., 9.), 1e-4),
+                l0: float = min(abs(obs_pos[2]), 9.)
+                l0: float = max(l0, 1.)
+                turb: tuple[float, float] = {'weak': (l0, 1e-6),
+                                                       'medium': (l0, 1e-5),
+                                                       'strong': (l0, 1e-4),
                                                        }[self['conditions']['turb']]
             else:
                 turb: Literal[0, 1] = int(self['conditions']['turb'])
@@ -359,7 +380,7 @@ class WinTAurCase(wt.WinTAurCase):
                     # Calculate the ground reflection for this timestep
                     direct_term, reflect_term, direct_dist, reflect_dist = propagation_single(
                         stft.f, sigma_e_dict[self['conditions']['grnd']], src_pos, tuple(obs_pos),
-                        turb, (self['conditions']['humi'], self['conditions']['temp'], self['conditions']['pres'])
+                        turb, (self['conditions']['humi'], self['conditions']['pres'], 273.15 + self['conditions']['temp'])
                     )
                     psd_direct.loc[stft.f > 0, :] *= np.abs(direct_term).T
                     psd_reflect.loc[stft.f > 0, :] *= np.abs(reflect_term).T
@@ -390,6 +411,182 @@ class WinTAurCase(wt.WinTAurCase):
             # Go to the next microphone position.
             mic += 1
 
+    def run_new(self):
+        """
+        Run this auralisation case.
+        """
+        # Run HAWC2 if so desired by the input file.
+        if self['hawc2_noise']['run']:
+            self._hawc2_noise()
+
+        # Create the wav file output folder in the project directory.
+        if not os.path.exists(self.wav_path):
+            os.mkdir(self.wav_path)
+
+
+        # First preparation of the turbulence input
+        if self['conditions']['turb'] in ('weak', 'medium', 'strong'):
+            mu2: float = {'weak': 1e-6, 'medium': 1e-5, 'strong': 1e-4}[self['conditions']['turb']]
+        else:
+            mu2: Literal[0, 1] = int(self['conditions']['turb'])
+
+        atmosphere = (self['conditions']['humi'], self['conditions']['pres'], 273.15 + self['conditions']['temp'])
+        sigma_e = sigma_e_dict[self['conditions']['grnd']]
+
+        # Create the list of noise generation mechanisms to auralise.
+        if self["reconstruction"]["mech"] == 'All':
+            # Tip noise is not auralised, because it is not calculated in HAWC2.
+            mechanisms = ['Total', 'TI', 'TE', 'ST', ]
+        else:
+            mechanisms = [self["reconstruction"]["mech"], ]
+
+        # Set the radii for the distributed sources.
+        r = np.linspace(0, (self['propagation']['rotor_diameter'] - self['propagation']['hub_diameter']) / 2,
+                        num=self['propagation']['n_sources']
+                        )
+
+        # Set the reconstruction sampling frequency.
+        fs = self['reconstruction']['fs']
+        overlap = self['reconstruction']['overlap']
+
+        ae_filename = os.path.join(self.project_path, self['hawc2_noise']['ae_filename'])
+
+
+        # Read the HAWC2 simulation output.
+        _, dat = h2.read_hawc2_res(self.project_path, f'./res/{self['hawc2_noise']['fname']}', )
+
+        # Define the final index of where to find the aerosection positions.
+        rr_idx = (9 + 3 * 3 * self['hawc2_noise']['aerosections'])
+        # Copy the time axis values
+        t_h2 = dat.index.values
+
+        # Create an STFT instance that reflects the timestep of the HAWC2 simulation.
+        stft = spsig.ShortTimeFFT.from_window('hann', fs, fs // 10, fs // 20,
+                                              fft_mode='onesided2X', scale_to='psd'
+                                              )
+
+        # Extract the operational data.
+        operational_data = dat.iloc[:, rr_idx:].copy(deep=True)
+
+        # Separate and structure the blade station positions.
+        dat = dat.iloc[:, 9:rr_idx]
+        dat.columns = pd.MultiIndex.from_product([[1, 2, 3], ['x', 'y', 'z'], self.blade_stations, ],
+                                                 names=['blade', 'coo', 'r', ]
+                                                 )
+
+        # Create an empty, structured DataFrame for the interpolated source positions.
+        source_pos = pd.DataFrame(None, dtype=float,
+                                  index=dat.index.copy(deep=True),
+                                  columns=pd.MultiIndex.from_product([[1, 2, 3], ['x', 'y', 'z'], r, ],
+                                                                     names=['blade', 'coo', 'r', ]
+                                                                     )
+                                  )
+
+        # Interpolate each blade coordinate.
+        for blade in (1, 2, 3):
+            for coo in ('x', 'y', 'z'):
+                source_pos.loc[:, (blade, coo)] = spint.make_interp_spline(dat.loc[:, (blade, coo)].columns,
+                                                                           dat.loc[:, (blade, coo)].values,
+                                                                           k=1, axis=1
+                                                                           )(r)
+
+        # Loop over the existing microphone outputs of the HAWC2 noise output
+        mic = 1
+        while os.path.exists(h2.fname_hawc2_noise_psd(self.project_path, self['hawc2_noise']['fname'], mic)):
+            print(f'\tAuralising noise for observer position {mic}.')
+            # Load the noise file.
+            h2_noise, h2_res, obs_pos = h2.read_hawc2_noise_psd(self.project_path, self['hawc2_noise']['fname'], mic,
+                                                                start_at='hawc2'
+                                                                )
+
+            obs_pos = (obs_pos[0], obs_pos[1], -1.7)
+
+            # Calculate the propagation delay from the average hub position to the receiver position.
+            propagation_delay = np.mean(np.sqrt((h2_res['hub x (m)'] - obs_pos[0]) ** 2 +
+                                                (h2_res['hub y (m)'] - obs_pos[1]) ** 2 +
+                                                (h2_res['hub z (m)'] - obs_pos[2]) ** 2
+                                                )
+                                        ) / c
+            # Adjust the DataFrame indices to reflect this delay.
+            source_pos.index = np.round(t_h2 + propagation_delay, 2)
+            operational_data.index = np.round(t_h2 + propagation_delay, 2)
+
+            if mu2 in (0, 1):
+                turb = mu2
+            else:
+                l0: float = min(abs(obs_pos[2]), 9.)
+                l0: float = max(l0, 1.)
+                turb: tuple[float, float] = (l0, mu2)
+
+            for mechanism in mechanisms:
+                print(f'\t - {mechanism} noise')
+
+                # Set up the random number generator
+                rng = np.random.default_rng(self['reconstruction']['seed'])
+
+                sig_final = []
+                # Loop over the three blades
+                for blade in (1, 2, 3):
+                    # Extract the specific PSD for this blade
+                    psd = h2.extract_hawc2_noise(h2_noise, f'Blade {blade}', mechanism)
+
+                    sig = broadband_synthesis(np.sqrt(psd), rng=rng, fs=fs, overlap=overlap)
+
+                    t_idx = np.round(stft.t(sig.size) + psd.columns[0], 2)
+
+                    propagation_correction = np.zeros((stft.f.size, t_idx.size))
+
+                    for ti, t in enumerate(t_idx):
+                        pn0_p0 = source_intensity_scaling(r,
+                                                          operational_data.loc[t, 'Omega'],
+                                                          operational_data.loc[t, 'WSP gl. coo.,Vy'],
+                                                          self['propagation']['hub_diameter'] / 2,
+                                                          ae_filename,
+                                                          self['hawc2_noise']['ae_set'],
+                                                          )
+
+                        src_pos = (source_pos.loc[t, (blade, 'x')].values,
+                                   source_pos.loc[t, (blade, 'y')].values,
+                                   source_pos.loc[t, (blade, 'z')].values,
+                                   )
+
+                        p_p0, ps_p0 = propagation_multiple(stft.f[1:], sigma_e,
+                                                           src_pos, obs_pos,
+                                                           np.sqrt(pn0_p0 / sum(pn0_p0)),
+                                                           coherence_loss=turb,
+                                                           atmosphere=atmosphere,
+                                                           )
+
+                        propagation_correction[1:, ti] = np.sqrt(p_p0 / ps_p0)
+
+                    propagation_correction[0, :] = propagation_correction[1, :]
+
+                    x_stft = stft.stft(sig)
+                    x_stft = x_stft * propagation_correction
+                    sig_final.append(stft.istft(x_stft))
+
+                sig_final = np.sum(np.array(sig_final), axis=0)
+
+                # Set the full wav path for this case.
+                if mechanism == 'Total':
+                    wav_path = self.base_wav_path + f'_mic{mic}.wav'
+                else:
+                    wav_path = self.base_wav_path + f'_mic{mic}_{mechanism}.wav'
+
+                # Write to a wav file.
+                spio.wavfile.write(wav_path, self['reconstruction']['fs'], sig_final.astype(np.float32))
+
+            mic += 1
+
+        # TODO:         In case of constant propagation correction: simply multiply signal and ignore following steps.
+
+        # TODO:         In case of single point source per blade model:
+        # TODO:             Compute propagation corrections for all timesteps in one go (using propagation_single).
+
+        # TODO:         Output of propagation correction spectrogram to file to check inverse STFT
+
+        pass
+
 
 class WinTAurProject(wt.WinTAurProject):
     def run(self) -> None:
@@ -417,11 +614,11 @@ def main():
     """
     Main function to call from the run script.
     """
-    project = input(f'Enter project path here: ')
-    project = WinTAurProject(project)
-    project.run()
+    # project = input(f'Enter project path here: ')
+    # project = WinTAurProject(project)
+    # project.run()
 
-    # # Temporary overwrite for testing purposes.
-    # print(f"Running case: 'aeronoise_test'")
-    # case = WinTAurCase('nrel_test', 'aeronoise_test')
-    # case.run()
+    # Temporary overwrite for testing purposes.
+    print(f"Running case: 'aeronoise_test'")
+    case = WinTAurCase('nrel_test', 'aeronoise_test')
+    case.run_new()

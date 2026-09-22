@@ -73,7 +73,7 @@ def simulate_hawc2_noise(model_path: str | os.PathLike,
             print(f'\tRunning HAWC2 aeroelastic simulation...')
             htc.simulate(HAWC2_PATH)
         except Exception as e:
-            print(f'\tCaught exception when running HAWC2 noise simulation:\n\n{e}\n')
+            print(f'\tCaught exception when running HAWC2 noise simulation:\n{e}\nContinuing...\n')
 
     # Run the HAWC2 noise simulation with the desired noise mode.
     htc.aero.aero_noise.noise_mode = noise_mode
@@ -81,7 +81,7 @@ def simulate_hawc2_noise(model_path: str | os.PathLike,
         print(f'\tRunning HAWC2 aeroacoustic post-processing...')
         htc.simulate(HAWC2_PATH)
     except Exception as e:
-        print(f'\tCaught exception when running HAWC2 noise simulation:\n\n{e}\n')
+        print(f'\tCaught exception when running HAWC2 noise simulation:\n{e}\nContinuing...\n')
 
     log_file: str = htc.simulation.logfile.values[0]
     res_file: str = htc.output.filename.values[0]
