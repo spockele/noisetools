@@ -55,7 +55,8 @@ sigma_e_dict = {
     'dirt': 5e3,
     'asphalt': 10e3,
     'concrete': 50e3,
-    'plywood': 100e3,
+    'perfect': -1,
+    'absorb': 0,
     }
 
 
@@ -87,6 +88,7 @@ def source_intensity_scaling(station_r: np.ndarray,
     Returns
     -------
     np.ndarray containing the scaling law values at the input blade stations. Same shape as rr.
+
     """
     # Read the aerodynamic blade design from the HAWC2 input file.
     ae_dat = read_hawc2_aedata(ae_fpath, aeset=aeset)
@@ -288,7 +290,7 @@ def coherence_factor(frequency: np.ndarray,
 
 
 def propagation_single(frequency: np.ndarray,
-                       sigma_e: int | float | np.number,
+                       sigma_e: float,
                        src_xyz: tuple[np.ndarray, np.ndarray, np.ndarray],
                        rec_xyz: tuple[float, float, float],
                        coherence_loss: tuple[float, float] | Literal[0, 1] = 1,
@@ -297,18 +299,21 @@ def propagation_single(frequency: np.ndarray,
                        ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray,]:
     """
     Calculation of the acoustic propagation effects (given the ground is at z=0 m) for multiple source-receiver pairs.
+
     Implementation of the model by Embleton, Piercy and Daigle [1]_, using the single-parameter impedance model by
-    Delany and Bazley [2]_. This code also includes the coherence loss model by Arntzen and Simons [3]_. Some equations
-    for the spherical wave corrections are taken from Chessell [4]_.
-    This code also includes the atmospheric absorption model by Bass et al. [5]_, [6]_ (similar to ISO model), applied
-    to the direct and reflected propagation paths, separately.
+    Delany and Bazley [2]_. Some equations for the spherical wave corrections are taken from Chessell [3]_.
+    The coherence loss in the turbulent atmosphere is modelled with the approach by Daigle [4]_ with a reciprocal factor
+    by Arntzen and Simons [5]_.
+    Atmospheric absorption is accounted for with the model by Bass et al. [5]_, [6]_ (similar to ISO model), separately
+    applied to the direct and reflected propagation paths.
 
     Parameters
     ----------
     frequency: np.ndarray
         1d numpy array of frequencies at which to calculate the ground reflection coefficient(s) (Hz)
-    sigma_e: int | float | np.number
-        Effective flow resitivity of surface (kPa s / m2)
+    sigma_e: float
+        Effective flow resitivity of surface (kPa s / m2). Value should be >0.
+        Setting this parameter to -1 creates a perfect reflection, while setting it to 0 removes all reflections.
     src_xyz: tuple[np.ndarray, np.ndarray, np.ndarray]
         Three Nd numpy arrays containing the coordinates of the source locations (x, y, z) (m)
         The shapes of these arrays should match exactly!
@@ -317,8 +322,7 @@ def propagation_single(frequency: np.ndarray,
     coherence_loss: tuple[int | float | np.number, int | float | np.number] | Literal[0, 1], optional (default = 1)
         Parameter to set the coherence loss modelling to account for the turbulent atmosphere. There are three options:
           1) Tuple defining the fluctuating index of refraction of the turbulence, and the outer scale of turbulence (m).
-            These parameters are used to calculate the turbulence coherence loss factor T and reciprocate factor R,
-            as defined by Arntzen and Simons [3]_.
+            These parameters are used to calculate the turbulence coherence loss factor T and reciprocate factor R.
           2) Integer 0: applies full coherence loss (T=0) to the ground effect. Effectively reduces the ground effect to
             p / p0 = 1 / r1 + |Q| / r2
           3) Integer 1: no coherence loss is modelled (T=1). Models the ground effect as
@@ -346,15 +350,18 @@ def propagation_single(frequency: np.ndarray,
         Oct. 1983, doi: 10.1121/1.390029.
     .. [2] M. E. Delany and E. N. Bazley, ‘Acoustical properties of fibrous absorbent materials’,
         Applied Acoustics, vol. 3, no. 2, pp. 105–116, Apr. 1970, doi: 10.1016/0003-682X(70)90031-9.
-    .. [3] M. Arntzen and D. G. Simons, ‘Ground Reflection with Turbulence Induced Coherence Loss in Flyover
+    .. [3] C. I. Chessell, ‘Propagation of noise along a finite impedance boundary’,
+        The Journal of the Acoustical Society of America, vol. 62, no. 4, pp. 825–834, Oct. 1977, doi: 10.1121/1.381603.
+    .. [4] G. A. Daigle, ‘Effects of atmospheric turbulence on the interference of sound waves above a finite impedance
+        boundary’, The Journal of the Acoustical Society of America, vol. 65, no. 1, pp. 45–49, Jan. 1979,
+        doi: 10.1121/1.382265.
+    .. [5] M. Arntzen and D. G. Simons, ‘Ground Reflection with Turbulence Induced Coherence Loss in Flyover
         Auralization’, International Journal of Aeroacoustics, vol. 13, no. 5–6, pp. 449–462, Oct. 2014,
         doi: 10.1260/1475-472X.13.5-6.449.
-    .. [4] C. I. Chessell, ‘Propagation of noise along a finite impedance boundary’,
-        The Journal of the Acoustical Society of America, vol. 62, no. 4, pp. 825–834, Oct. 1977, doi: 10.1121/1.381603.
-    .. [5] H. E. Bass, L. C. Sutherland, and A. J. Zuckerwar, ‘Atmospheric absorption of sound: Update’,
+    .. [6] H. E. Bass, L. C. Sutherland, and A. J. Zuckerwar, ‘Atmospheric absorption of sound: Update’,
         The Journal of the Acoustical Society of America, vol. 88, no. 4, pp. 2019–2021, Oct. 1990,
         doi: 10.1121/1.400176.
-    .. [6] H. E. Bass, L. C. Sutherland, A. J. Zuckerwar, D. T. Blackstock, and D. M. Hester, ‘Atmospheric absorption
+    .. [7] H. E. Bass, L. C. Sutherland, A. J. Zuckerwar, D. T. Blackstock, and D. M. Hester, ‘Atmospheric absorption
         of sound: Further developments’, The Journal of the Acoustical Society of America, vol. 97, no. 1, pp. 680–683,
         Jan. 1995, doi: 10.1121/1.412989.
 
@@ -395,17 +402,30 @@ def propagation_single(frequency: np.ndarray,
     for axis in range(frequency.ndim - 1):
         frequency = np.repeat(frequency, theta.shape[axis], axis=axis)
 
+    # Calculate the ground reflection factor Q.
+    if sigma_e > 0.:
+        # Determine the ground impedance [2]_.
+        z_n = 1 + 9.08 * (sigma_e / frequency) ** .75 - 1j * 11.9 * (sigma_e / frequency) ** .73
+        # Calculate the plane wave reflection factor Rp (Eq. 4 in [3]_, where Zn = Z2 / Z1)
+        r_p = (z_n * np.sin(theta) - 1) / (z_n * np.sin(theta) + 1)
+        # Q = Rp + (1-Rp)*F(w).
+        q = r_p + (1 - r_p) * spherical_wave_correction(frequency, z_n, r2, theta)
+    elif sigma_e == -1:
+        q = 1.
+    elif sigma_e == 0:
+        q = 0
+    # Raise Exception if for invalid input values.
+    else:
+        raise ValueError(f'Unexpected value for parameter sigma_e. Expected a float larger than 0 or equal to -1, got {sigma_e}.')
+
+    # Calculate the atmospheric absorption factor alpha [6]_, [7]_.
     if isinstance(atmosphere, tuple):
         atmosphere = atmospheric_absorption(frequency, *atmosphere)
+    # Raise Exception for invalid input values.
+    elif atmosphere != 0:
+        raise TypeError(f'Unexpected type for parameter atmosphere. Expected tuple[float, float] or Literal[0], got {type(atmosphere)}.')
 
-    # Determine the ground impedance.
-    z_n = 1 + 9.08 * (sigma_e / frequency) ** .75 - 1j * 11.9 * (sigma_e / frequency) ** .73
-    # Calculate the plane wave reflection factor Rp (Eq. 4 in [4]_, where Zn = Z2 / Z1)
-    r_p = (z_n * np.sin(theta) - 1) / (z_n * np.sin(theta) + 1)
-    # Calculate the reflection factor Q = Rp + (1-Rp)*F(w).
-    q = r_p + (1 - r_p) * spherical_wave_correction(frequency, z_n, r2, theta)
-
-    # Coherence loss model by Arntzen [3]_.
+    # Coherence loss model by Daigle [ Arntzen [3]_.
     if isinstance(coherence_loss, tuple):
         coherence_loss = coherence_factor(frequency, src_xyz[2], rec_xyz[2], r1, coherence_loss[0], coherence_loss[1], )
         reciprocal_factor = np.sqrt(np.abs(q) ** 2 + 2 * np.abs(q) * coherence_loss + 1)
@@ -415,9 +435,9 @@ def propagation_single(frequency: np.ndarray,
         reciprocal_factor = np.sqrt(r1 ** 2 * np.abs(q) ** 2 / r2 ** 2 + 1)
     elif coherence_loss == 1:
         reciprocal_factor = 1
-
+    # Raise Exception for invalid input values.
     else:
-        raise ValueError(f'Unexpected value for parameter coherence_loss. Expected tuple[float, float] or Literal[0, 1]')
+        raise TypeError(f'Unexpected type for parameter coherence_loss. Expected tuple[float, float] or Literal[0, 1], got {type(coherence_loss)}')
 
     # Save memory by removing unused arrays.
     del src_xyz
