@@ -507,15 +507,11 @@ class WinTAurProject(wt.WinTAurProject):
         print(*[f'\t{ci}. {case}\n' for ci, case in enumerate(self.case_names)])
         run_all = input(f"Which case(s) do you want to run (enter the number(s), or 'all'): ").lower()
 
-        if run_all == 'all':
-            for case in self.cases:
-                print(f"Running case: '{case.case_name}'")
-                case.run()
-        else:
-            run_all = run_all.split(' ')
-            for run_nr in run_all:
-                print(f"Running case: '{self.cases[int(run_nr)].case_name}'")
-                self.cases[int(run_nr)].run()
+        cases = self.cases if run_all == 'all' else [self.cases[int(run_nr)] for run_nr in run_all.split(' ')]
+
+        for case in cases:
+            print(f"Running case: '{case.case_name}'")
+            case.run()
 
 
 def main():
