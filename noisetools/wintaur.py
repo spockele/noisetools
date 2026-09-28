@@ -1,5 +1,6 @@
 """ Functions for interaction with WinTAur Lite
 """
+import shutil
 
 # Copyright 2026 Josephine Pockelé
 #
@@ -132,24 +133,32 @@ class WinTAurProject:
                  ) -> None:
         self.project_path = project_path
 
-        if not os.path.isdir(self.project_path):
-            os.mkdir(self.project_path)
-
-        required_dirs = ['htc', 'log', 'res', 'turb', ]
-        for required_dir in required_dirs:
-            if not os.path.isdir(os.path.join(self.project_path, required_dir)):
-                os.mkdir(os.path.join(self.project_path, required_dir))
-
         if new:
-            self.case_names = []
-            self.cases = []
             if not os.path.exists(self.project_path):
                 os.mkdir(self.project_path)
+            else:
+                new = input(f'Project with path `{self.project_path}` already exists.\n'
+                            f'Do you want to overwrite this project with a new one (y/n)? '
+                            )
+                if new.lower() in ('yes', 'y', 'true', '1'):
+                    shutil.rmtree(self.project_path)
+                    os.mkdir(self.project_path)
+
+            self.case_names = []
+            self.cases = []
+
+        elif not os.path.exists(self.project_path):
+            raise FileNotFoundError(f'Project path {self.project_path} does not exist.')
 
         else:
             self.case_names = [case.replace('.aurlite', '') for case in os.listdir(self.project_path)
                                if case.endswith('.aurlite')]
             self.cases = [WinTAurCase(self.project_path, case) for case in self.case_names]
+
+        required_dirs = ['htc', 'log', 'res', 'turb', ]
+        for required_dir in required_dirs:
+            if not os.path.isdir(os.path.join(self.project_path, required_dir)):
+                os.mkdir(os.path.join(self.project_path, required_dir))
 
     def new_case(self,
                  case_name: str,
