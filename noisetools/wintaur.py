@@ -24,7 +24,7 @@ import os
 from . import hawc2 as h2
 
 # Define the WinTAurCase configspec.
-configspec_path = os.path.join(os.path.dirname(__file__), 'configspec.aurlite')
+configspec_path = os.path.join(os.path.dirname(__file__), 'wintaur.aurlite')
 configspec = ConfigObj(configspec_path, interpolation=False, list_values=False, _inspec=True)
 # Create a configobj.validate.Validator instance.
 validator = Validator()
