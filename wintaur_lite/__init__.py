@@ -31,8 +31,6 @@ References
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from configobj.validate import Validator
-from configobj import ConfigObj
 import scipy.interpolate as spint
 import scipy.signal as spsig
 from typing import Literal
@@ -43,6 +41,7 @@ import numpy as np
 import h5py
 import os
 
+from noisetools.wavfile import WavFile
 import noisetools.wintaur as wt
 import noisetools.hawc2 as h2
 
@@ -494,12 +493,9 @@ class WinTAurCase(wt.WinTAurCase):
 
             # Set the full wav path for this case.
             if self['mode'] == 'normal' or matrix_ref:
-                if mechanism == 'Total':
-                    wav_path = self.base_wav_path + f'_mic{mic}.wav'
-                else:
-                    wav_path = self.base_wav_path + f'_mic{mic}_{mechanism}.wav'
+                wav_path = f'{self.base_wav_path}_mic{mic}_{mechanism}.wav'.replace('_Total', '')
             else:
-                wav_path = self.base_wav_path + f'_mic{mic}_{label}_{variation.name}.wav'
+                wav_path = f'{self.base_wav_path}_mic{mic}_{label}_{variation.name}.wav'
 
             # Write to a wav file.
             spio.wavfile.write(wav_path, self['reconstruction']['fs'], sig_final.astype(np.float32))
@@ -542,22 +538,62 @@ class WinTAurCase(wt.WinTAurCase):
                     param_variations = self.param_variations[col_all.item()]
                     row_repeat = np.tile(matrix.loc[label].values, (len(param_variations), 1))
                     row_repeat = pd.DataFrame(row_repeat, columns=matrix.columns)
+                    row_repeat = row_repeat.drop('observers', axis='columns')
                     row_repeat.loc[:, col_all.item()] = param_variations
+                    row_repeat = row_repeat.convert_dtypes()
                     variations[label] = row_repeat
                 else:
-                    variations[label] = pd.DataFrame(matrix.loc[[label]])
+                    variations[label] = pd.DataFrame(matrix.loc[[label]]).drop('observers', axis='columns')
 
             for obs, observer in enumerate(self['observers']):
                 print(f'\tAuralising noise for observer position {obs + 1}.')
                 self.run_obs(obs, observer, matrix_ref=True)
+                store_h5 = np.any([str(obs + 1) in observers[label] or observers[label][0] == 'nan' for label in matrix.index])
+                if store_h5:
+                    with h5py.File(f'{self.project_path}/h5/{self.case_name}_mic{obs + 1}_.h5', 'w') as h5:
+                        if self['reconstruction']['mech'] == 'All':
+                            # Tip noise is not auralised, because it is not calculated in HAWC2.
+                            mechanisms = ['Total', 'TI', 'TE', 'ST', ]
+                        else:
+                            mechanisms = [self['reconstruction']['mech'], ]
 
-                print(f'\tAuralising matrix variations.')
-                for label in matrix.index:
-                    if observer['name'] in observers[label] or observers[label][0] == 'nan':
-                        for idx in variations[label].index:
-                            print(f'\t{label} - {variations[label].loc[idx].name}')
-                            self.run_obs(obs, observer, False, label, variations[label].loc[idx])
+                        dat = []
+                        for mechanism in mechanisms:
+                            wav = WavFile(f'{self.base_wav_path}_mic{obs + 1}_{mechanism}.wav'.replace('_Total', ''))
+                            dat.append(wav.sig)
 
+                        dat = np.stack(dat).T
+                        h5.create_dataset('Baseline', dat.shape, np.float32, dat,
+                                          compression='gzip', compression_opts=6,
+                                          )
+                        h5['Baseline'].attrs.create('Mechanisms', mechanisms)
+                        h5['Baseline'].attrs.create('Unit', 'Pa')
+
+                        h5.create_dataset('Time', wav.time.shape, np.float32, wav.time.astype(np.float32),
+                                          compression='gzip', compression_opts=6,
+                                          )
+                        h5['Time'].attrs.create('Unit', 's')
+
+                        h5.attrs.create('Microphone position', observer['pos'])
+                        h5.attrs.create('Sampling frequency', np.int32(self['reconstruction']['fs']))
+
+                        print(f'\tAuralising matrix variations.')
+                        for label in matrix.index:
+                            if str(obs + 1) in observers[label] or observers[label][0] == 'nan':
+                                dat = []
+                                for idx in variations[label].index:
+                                    print(f'\t{label} - {variations[label].loc[idx].name}')
+                                    self.run_obs(obs, observer, False, label, variations[label].loc[idx])
+                                    wav = WavFile(f'{self.base_wav_path}_mic{obs + 1}_{label}_{variations[label].loc[idx].name}.wav')
+                                    dat.append(wav.sig)
+                                    os.remove(f'{self.base_wav_path}_mic{obs + 1}_{label}_{variations[label].loc[idx].name}.wav')
+
+                                dat = np.stack(dat).T
+                                h5.create_dataset(label, dat.shape, np.float32, dat,
+                                                  compression='gzip', compression_opts=6,
+                                                  )
+                                for param in variations[label].columns:
+                                    h5[label].attrs.create(param, list(variations[label].loc[:, param].unique()))
                 print()
 
 
