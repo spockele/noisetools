@@ -1,7 +1,5 @@
 """ Functions for interaction with WinTAur Lite
 """
-import shutil
-
 # Copyright 2026 Josephine Pockelé
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -19,7 +17,10 @@ import shutil
 from configobj import ConfigObj, flatten_errors, get_extra_values
 from configobj.validate import Validator, VdtMissingValue
 from typing import Literal
+import pandas as pd
+import numpy as np
 import warnings
+import shutil
 import os
 
 from . import hawc2 as h2
@@ -66,6 +67,9 @@ class WinTAurCase(ConfigObj):
             super().__init__(self.case_path, configspec=configspec)
             self.validate_case()
 
+    def __repr__(self) -> str:
+        return f"<WinTAurCase: '{self.case_name}' in project '{self.project_path}'>"
+
     def validate_case(self,
                       ) -> None:
         """
@@ -108,13 +112,61 @@ class WinTAurCase(ConfigObj):
         # First raise a VdtMissingValue in case no observers are defined.
         if not self['observers']:
             raise VdtMissingValue(f"{self.case_path}: Section ['observers']: no observers defined.")
+        else:
+            self['observers'] = list(self['observers'].values())
 
         # Only after that, warn the user of extra entries in the case file.
         for warn_msg in extra_warn:
             warnings.warn(warn_msg, category=UserWarning, stacklevel=2)
 
-    def __repr__(self) -> str:
-        return f"<WinTAurCase: '{self.case_name}' in project '{self.project_path}'>"
+    param_variations = {'turb': ['1', 'weak', 'medium', 'strong'],
+                        'grnd': ['snow', 'forest', 'grass', 'dirt_roadside', 'dirt', 'asphalt', 'concrete', 'perfect', 'absorb'],
+                        'mode': ['point', 'distribute', 'constant'],
+                        'mech': ['Total', 'TI', 'TE', 'ST', ]
+                        }
+
+    def generate_matrix(self,
+                        labels: list[str],
+                        humi: float | list[float] = 80.,
+                        turb: Literal['weak', 'medium', 'strong', 'All'] | Literal[0, 1] | list[Literal['weak', 'medium', 'strong', 'All'] | Literal[0, 1]] = 1,
+                        grnd: Literal['snow', 'forest', 'grass', 'dirt_roadside', 'dirt', 'asphalt', 'concrete', 'perfect', 'absorb','All'] | list[Literal['snow', 'forest', 'grass', 'dirt_roadside', 'dirt', 'asphalt', 'concrete', 'perfect', 'absorb', 'All']] = 'grass',
+                        mode: Literal['point', 'distribute', 'constant', 'All'] | list[Literal['point', 'distribute', 'constant', 'All']] = 'distribute',
+                        observers: list[int] | list[list[int]] | None = None,
+                        mech: Literal['Total', 'TI', 'TE', 'ST', 'TP', 'All'] | list[Literal['Total', 'TI', 'TE', 'ST', 'TP', 'All']] = 'Total',
+                        ):
+
+
+        observers = np.array(observers, dtype=str)
+        if observers.ndim == 2:
+            observers = [';'.join(obs_list) for obs_list in observers]
+        elif observers.ndim == 1:
+            observers = len(labels) * [';'.join(observers)]
+        print(observers)
+
+        params = {'humi': humi, 'turb': turb, 'grnd': grnd,
+                  'mode': mode, 'observers': observers, 'mech': mech,
+                  }
+
+        try:
+            matrix = pd.DataFrame(params, index=labels)
+
+        except ValueError:
+            for pname, param in params.items():
+                if isinstance(param, list):
+                    if pname != 'observers' and len(param) != len(labels):
+                        raise ValueError(f'Length of parameter list {pname} does not match length of label list.')
+
+        for label in labels:
+            _, counts = np.unique(matrix.loc[label, ['turb', 'grnd', 'mode', 'mech']], return_counts=True)
+            if np.any(counts > 1):
+                raise ValueError(f'The case with label {label}, contains two parameters set to all. This is currently unsupported!'
+                                 )
+
+        matrix.to_csv(f'{self.project_path}/{self.case_name}_matrix.csv')
+        return matrix
+
+    def load_matrix(self):
+        pass
 
 
 class WinTAurProject:
@@ -397,11 +449,11 @@ class WinTAurProject:
 
         # Add the observer locations if they are defined.
         if observers is not None:
-            new_case['observers'] = {}
-            for observer in observers:
-                new_case['observers'][observer[0]] = {}
-                new_case['observers'][observer[0]]['name'] = observer[0]
-                new_case['observers'][observer[0]]['pos'] = observer[1:4]
+            new_case['observers'] = []
+            for obs, observer in enumerate(observers):
+                new_case['observers'][obs] = {}
+                new_case['observers'][obs]['name'] = observer[0]
+                new_case['observers'][obs]['pos'] = observer[1:4]
 
         # Add the reconstruction parameters.
         new_case['reconstruction'] = {}

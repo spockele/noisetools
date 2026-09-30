@@ -1,3 +1,5 @@
+mode = option('normal', 'matrix', default='normal')
+
 [conditions]
     temp = float(min=-50.0, max=50.0, default=15.0)
     pres = float(default=101325.)
