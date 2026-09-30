@@ -198,6 +198,8 @@ def read_psd(model_path: str | os.PathLike,
     # Read the timestamps.
     t_lines = np.array([line.split() for line in lines[header_length::rows_per_t]])[:, 1].astype(float)
     t_lines = t_lines - t_lines[0] if start_at == 'zero' else t_lines
+    t_lines = np.repeat(t_lines, nfreq)
+
     # Read the noise data from the file.
     df: pd.DataFrame = pd.read_csv(fpath, header=None, index_col=None, delimiter='\\s+',
                                    skiprows=lambda x: skiprows_func(x),
