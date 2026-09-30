@@ -1,6 +1,5 @@
 """Functions for interaction with HAWC2. Mostly focussed on Noise.
 """
-
 # Copyright 2026 Josephine Pockelé
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -15,17 +14,26 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from typing import Literal
 import pandas as pd
 import numpy as np
+import warnings
 import os
 
 
-__all__ = ['read_hawc2_res', 'read_hawc2_noise_psd', 'read_hawc2_bldata', 'read_hawc2_aedata',
-           'extract_hawc2_noise', 'write_hawc2_bldata',
+__all__ = ['read_psd', 'read_noise', 'extract_psd', 'noise_fname',
+           'read_res', 'read_bldata', 'write_bldata', 'read_aedata',
            ]
 
 
+@warnings.deprecated('The function read_hawc2_res() is deprecated, and renamed to read_res().')
 def read_hawc2_res(model_path: str | os.PathLike,
+                   output_filename: str | os.PathLike,
+                   numbered_columns: bool = False,
+                   ) -> tuple[pd.DataFrame, pd.DataFrame]:
+    return read_res(model_path, output_filename, numbered_columns)
+
+def read_res(model_path: str | os.PathLike,
                    output_filename: str | os.PathLike,
                    numbered_columns: bool = False,
                    ) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -74,10 +82,17 @@ def read_hawc2_res(model_path: str | os.PathLike,
     return sel_file, dat_file
 
 
+@warnings.deprecated('The function fname_hawc2_noise_psd() is deprecated, and renamed to noise_fname().')
 def fname_hawc2_noise_psd(model_path: str | os.PathLike,
                           output_filename: str | os.PathLike,
                           obs: int,
                           ) -> str:
+    return noise_fname(model_path, output_filename, obs)
+
+def noise_fname(model_path: str | os.PathLike,
+                output_filename: str | os.PathLike,
+                obs: int,
+                ) -> str:
     """
     Return the file name of a HAWC2 noise PSD file, given the inputs for a HAWC2 noise simulation.
 
@@ -98,13 +113,14 @@ def fname_hawc2_noise_psd(model_path: str | os.PathLike,
     return os.path.join(model_path, 'res', f'{output_filename}_noise_psd_Obs{str(obs).zfill(3)}.out')
 
 
-def read_hawc2_noise_psd(model_path: str | os.PathLike,
-                         output_filename: str | os.PathLike,
-                         obs: int,
-                         start_at: str = 'zero',
-                         ) -> tuple[pd.DataFrame, pd.DataFrame, tuple[float, float, float]]:
+def read_psd(model_path: str | os.PathLike,
+             output_filename: str | os.PathLike,
+             obs: int,
+             start_at: Literal['zero', 'hawc2'] = 'zero',
+             read_mode: Literal['normal', 'full'] = 'normal',
+             ) -> pd.DataFrame | tuple[pd.DataFrame, list[str]]:
     """
-    Read the HAWC2 aero_noise module PSD output file for a specific simulation.
+    Read the PSD data from the HAWC2 aero_noise module PSD output file for a specific simulation.
 
     Parameters
     ----------
@@ -114,19 +130,24 @@ def read_hawc2_noise_psd(model_path: str | os.PathLike,
         The output_filename set in the aero.aero_noise section of the HAWC2 input file.
     obs: int
         Observer number to load the output from.
-    start_at: str, optional (default='zero')
+    start_at: Literal['zero', 'hawc2'], optional (default='zero')
         Indicate what the start time of the time signal should be:
             - 'zero': start the time at t=0 s
             - 'hawc2': start the time at the first HAWC2 noise timestep
+    read_mode: Literal['normal', 'full']
+        Option to also return the raw data lines from the file.
 
     Returns
     -------
-    Two DataFrames with all the data from the HAWC2 output file.
-    0: Noise, 1: Header data over time.
+    Pandas DataFrames with the PSD data from the HAWC2 output file.
 
     """
+
+    if start_at.lower() not in ('hawc2', 'zero'):
+        raise ValueError(f"Invalid entry for 'start_at'. Got {start_at}, but expected 'zero' or 'hawc2'.")
+
     # Define the full file path
-    fpath = fname_hawc2_noise_psd(model_path, output_filename, obs)
+    fpath = noise_fname(model_path, output_filename, obs)
     # Define the header length explicitly and define the noise models.
     header_length = 6
     noise_models = ['Total', 'TI', 'TE', 'ST', 'TP', ]
@@ -145,39 +166,12 @@ def read_hawc2_noise_psd(model_path: str | os.PathLike,
         blades = ['All'] + [f'Blade {n + 1}' for n in range(n_blades)]
     # Only modes 3 and 4 are supported explicitly, not sure about mode 1...
     else:
-        raise NotImplementedError('Output files of noise_mode other than 3 and 4 '
-                                  'are not supported by this function.')
-
-    # Check the number of frequencies.
-    nfreq = int(lines[4][-4:])
-    # Define the number of rows per time step.
-    rows_per_t = nfreq + 2
-    # Extract the coordinate of the observer.
-    obs_pos: tuple[float, float, float] = tuple([float(coo) for coo in lines[5].split()[-3:]])
-
-    # Read the timestamp headers separately.
-    t_lines = lines[header_length::rows_per_t]
-    # Define the column numbers with the per blade azimuth angles (necessary to support noise_mode=4).
-    cols = [21 + i for i in range(n_blades)]
-    # Create a dataframe from the header lines. Select the correct data columns directly.
-    df_header = pd.DataFrame([line.split() for line in t_lines])
-    df_header = df_header.loc[:, [1, 5, 6, 7, 11, ] + cols + [cols[-1] + 4]].astype(np.float64)
-    # Define the column names.
-    df_header.columns = ['t (s)', 'hub x (m)', 'hub y (m)', 'hub z (m)', 'v (m/s)',
-                         ] + [f'azim {n + 1} (deg)' for n in range(n_blades)] + ['r (m)']
-    # Change the index to the time column.
-    df_header: pd.DataFrame = df_header.set_index('t (s)')
-    if start_at.lower() == 'zero':
-        df_header.index = df_header.index - df_header.index[0]
-    elif not start_at.lower() == 'hawc2':
-        raise ValueError(f"Invalid entry for 'start_at'. Got {start_at}, but expected 'zero' or 'hawc2'.")
-    # Extract the timestamps to use in the multi-index of the noise DataFrame.
-    dft = np.repeat(df_header.index, nfreq)
+        raise NotImplementedError('Output files of noise_mode other than 3 and 4 are not supported by this function.')
 
     def skiprows_func(row_idx: int,
                       ) -> bool:
         """
-        !! INTERNAL FUNCTION OF read_hawc2_noise_psd() !!
+        INTERNAL FUNCTION OF read_noise.
         Function for pd.read_csv to determine which rows of the HAWC2 aero_noise output file to skip.
 
         Parameters
@@ -196,23 +190,104 @@ def read_hawc2_noise_psd(model_path: str | os.PathLike,
 
         return row_idx < header_length or f_idx < 1
 
-    # Read the noise data separately from the file.
+    # Check the number of frequencies.
+    nfreq = int(lines[4][-4:])
+    # Define the number of rows per time step.
+    rows_per_t = nfreq + 2
+
+    # Read the timestamps.
+    t_lines = np.array([line.split() for line in lines[header_length::rows_per_t]])[:, 1].astype(float)
+    t_lines = t_lines - t_lines[0] if start_at == 'zero' else t_lines
+    # Read the noise data from the file.
     df: pd.DataFrame = pd.read_csv(fpath, header=None, index_col=None, delimiter='\\s+',
-                                   skiprows=lambda x: skiprows_func(x), )
+                                   skiprows=lambda x: skiprows_func(x),
+                                   )
     # Create a multi-index to support the 3D nature of the spectrogram output.
-    df.index = pd.MultiIndex.from_arrays([dft, df.loc[:, 0], ], names=['t (s)', 'f (Hz)'])
+    df.index = pd.MultiIndex.from_arrays([t_lines, df.loc[:, 0], ], names=['t (s)', 'f (Hz)'])
     # Exclude the first column, as it is now one of the indexes.
     df = df.loc[:, 1:]
     # Define the columns through a product multi-index of the blades and noise models.
     df.columns = pd.MultiIndex.from_product([blades, noise_models], names=['Blade', 'Noise Model'])
 
+    if read_mode == 'normal':
+        return df
+    elif read_mode == 'full':
+        return df, lines
+
+
+@warnings.deprecated('The function read_hawc2_noise_psd() is deprecated, and renamed to read_noise().')
+def read_hawc2_noise_psd(model_path: str | os.PathLike,
+                         output_filename: str | os.PathLike,
+                         obs: int,
+                         start_at: Literal['zero', 'hawc2'] = 'zero',
+                         ) -> tuple[pd.DataFrame, pd.DataFrame, tuple[float, float, float]]:
+    return read_noise(model_path, output_filename, obs, start_at, )
+
+def read_noise(model_path: str | os.PathLike,
+               output_filename: str | os.PathLike,
+               obs: int,
+               start_at: Literal['zero', 'hawc2'] = 'zero',
+               ) -> tuple[pd.DataFrame, pd.DataFrame, tuple[float, float, float]]:
+    """
+    Read the HAWC2 aero_noise module PSD output file for a specific simulation.
+
+    Parameters
+    ----------
+    model_path: str | os.PathLike
+        Path to the HAWC2 model.
+    output_filename: str
+        The output_filename set in the aero.aero_noise section of the HAWC2 input file.
+    obs: int
+        Observer number to load the output from.
+    start_at: Literal['zero', 'hawc2'], optional (default='zero')
+        Indicate what the start time of the time signal should be:
+            - 'zero': start the time at t=0 s
+            - 'hawc2': start the time at the first HAWC2 noise timestep
+
+    Returns
+    -------
+    Two DataFrames with all the data from the HAWC2 output file, and a tuple with the observer position.
+
+    """
+    df, lines = read_psd(model_path, output_filename, obs, start_at, 'full')
+
+    # Check the number of frequencies.
+    nfreq = int(lines[4][-4:])
+    # Define the number of rows per time step.
+    rows_per_t = nfreq + 2
+    # Extract the coordinate of the observer.
+    obs_pos: tuple[float, float, float] = tuple([float(coo) for coo in lines[5].split()[-3:]])
+
+    # Read the timestamp headers separately.
+    t_lines = lines[header_length::rows_per_t]
+    # Define the column numbers with the per blade azimuth angles (necessary to support noise_mode=4).
+    cols = [21 + i for i in range(n_blades)]
+    # Create a dataframe from the header lines. Select the correct data columns directly.
+    df_header = pd.DataFrame([line.split() for line in t_lines])
+    df_header = df_header.loc[:, [1, 5, 6, 7, 11, ] + cols + [cols[-1] + 4]].astype(np.float64)
+    # Define the column names.
+    df_header.columns = ['t (s)', 'hub x (m)', 'hub y (m)', 'hub z (m)', 'v (m/s)',
+                         ] + [f'azim {n + 1} (deg)' for n in range(n_blades)] + ['r (m)']
+
+    # Change the index to the time column.
+    df_header: pd.DataFrame = df_header.set_index('t (s)')
+    if start_at.lower() == 'zero':
+        df_header.index = df_header.index - df_header.index[0]
+
     return df, df_header, obs_pos
 
 
+@warnings.deprecated('The function extract_hawc2_noise() is deprecated, and renamed to extract_psd().')
 def extract_hawc2_noise(h2_noise: pd.DataFrame,
                         blade: str = 'All',
                         model: str = 'Total',
                         ) -> pd.DataFrame:
+    return extract_psd(h2_noise, blade, model)
+
+def extract_psd(h2_noise: pd.DataFrame,
+                blade: str = 'All',
+                model: str = 'Total',
+                ) -> pd.DataFrame:
     """
     Extract the noise data from a specific blade and noise model from a HAWC2 output file.
 
@@ -247,9 +322,15 @@ def extract_hawc2_noise(h2_noise: pd.DataFrame,
     return extract
 
 
+@warnings.deprecated('The function hawc2_bldata_numformat() is deprecated, and renamed to bldata_numformat().')
 def hawc2_bldata_numformat(value: float,
                            ljust: int = 9,
                            ) -> str:
+    return bldata_numformat(value, ljust)
+
+def bldata_numformat(value: float,
+                     ljust: int = 9,
+                     ) -> str:
     """
     Function to convert numbers to the right format for the HAWC2 BL input file.
 
@@ -284,7 +365,12 @@ def hawc2_bldata_numformat(value: float,
     return f'{sign}{num.ljust(ljust, "0")}E{exp_sign}{str(abs(exp)).zfill(2)}'
 
 
+@warnings.deprecated('The function read_hawc2_bldata() is deprecated, and renamed to read_bldata().')
 def read_hawc2_bldata(fpath: str | os.PathLike,
+                      ) -> tuple[bool, pd.DataFrame, pd.DataFrame]:
+    return read_bldata(fpath)
+    
+def read_bldata(fpath: str | os.PathLike,
                       ) -> tuple[bool, pd.DataFrame, pd.DataFrame]:
     """
     Read a HAWC2 boundary layer parameter file for Trailing edge noise.
@@ -415,7 +501,15 @@ def read_hawc2_bldata(fpath: str | os.PathLike,
     return cfd, df, t_1_10
 
 
+@warnings.deprecated('The function write_hawc2_bldata() is deprecated, and renamed to write_bldata().')
 def write_hawc2_bldata(fpath: str | os.PathLike,
+                       cfd: bool,
+                       bl_data: pd.DataFrame,
+                       t_1_10: pd.DataFrame,
+                       ) -> None:
+    return write_bldata(fpath, cfd, bl_data, t_1_10)
+
+def write_bldata(fpath: str | os.PathLike,
                        cfd: bool,
                        bl_data: pd.DataFrame,
                        t_1_10: pd.DataFrame,
@@ -479,9 +573,9 @@ def write_hawc2_bldata(fpath: str | os.PathLike,
         # Add the actual thickness ration in percent.
         # Note: the HAWC2 thickness correction requires the two thickness values in the comment of this line,
         #   after character nr. 48. Make sure there is nothing else past character nr. 48.
-        h2_te_file.append(f' {hawc2_bldata_numformat(thickness, ljust=6)}  # [% Chord] - At 1 and 10% Chord: '
-                          f'{hawc2_bldata_numformat(t_1_10.loc[thickness, 1], ljust=6)} '
-                          f'{hawc2_bldata_numformat(t_1_10.loc[thickness, 10], ljust=6)}\n')
+        h2_te_file.append(f' {bldata_numformat(thickness, ljust=6)}  # [% Chord] - At 1 and 10% Chord: '
+                          f'{bldata_numformat(t_1_10.loc[thickness, 1], ljust=6)} '
+                          f'{bldata_numformat(t_1_10.loc[thickness, 10], ljust=6)}\n')
 
         # Extract the list of Reynolds number for this thickness.
         reynolds_numbers = bl_data.loc[thickness, :].index.unique(0)
@@ -495,23 +589,23 @@ def write_hawc2_bldata(fpath: str | os.PathLike,
             angles_of_attack = bl_data.loc[thickness, :].loc[re, :].index.unique(0)
             # Add the header with Reynolds number and number of AoAs to the BL input file.
             h2_te_file.append(f'# Reynolds Number no. {ri + 1} (Thickness no. {ti + 1})\n')
-            h2_te_file.append(f' {hawc2_bldata_numformat(re, ljust=6)}  # [-]\n')
+            h2_te_file.append(f' {bldata_numformat(re, ljust=6)}  # [-]\n')
             h2_te_file.append(f'# Number of Angles of Attack (Reynolds Number no. {ri + 1}, Thickness no. {ti + 1})\n')
             h2_te_file.append(f'  {str(angles_of_attack.size).rjust(2, " ")}\n')
 
             # Loop over the angles of attack.
             for ai, aoa in enumerate(angles_of_attack):
                 # Add line with converted AoA.
-                h2_te_file.append(f' {hawc2_bldata_numformat(aoa, ljust=6)}  # AoA {ai + 1} [deg]\n')
+                h2_te_file.append(f' {bldata_numformat(aoa, ljust=6)}  # AoA {ai + 1} [deg]\n')
                 # Create the string representation of the data for the suction side for this t, Re, AoA
                 data_suct = bl_data.loc[thickness, :].loc[re, :].loc[aoa, :].loc["suction", :]
                 data_suct = data_suct.to_string(header=False, index=False,
-                                                float_format=hawc2_bldata_numformat).split('\n')
+                                                float_format=bldata_numformat).split('\n')
                 h2_te_file.append(f' {" ".join(data_suct)}\n')
                 # Create the string representation of the data for the pressure side for this t, Re, AoA
                 data_pres = bl_data.loc[thickness, :].loc[re, :].loc[aoa, :].loc["pressure", :]
                 data_pres = data_pres.to_string(header=False, index=False,
-                                                float_format=hawc2_bldata_numformat).split('\n')
+                                                float_format=bldata_numformat).split('\n')
                 h2_te_file.append(f' {" ".join(data_pres)}\n')
 
     # Write all these lines to the data file.
@@ -519,7 +613,13 @@ def write_hawc2_bldata(fpath: str | os.PathLike,
         f.writelines(h2_te_file)
 
 
+@warnings.deprecated('The function read_hawc2_aedata() is deprecated, and renamed to read_aedata().')
 def read_hawc2_aedata(fpath: str | os.PathLike,
+                      aeset: int = 1
+                      ) -> pd.DataFrame:
+    return read_aedata(fpath, aeset)
+
+def read_aedata(fpath: str | os.PathLike,
                       aeset: int = 1
                       ) -> pd.DataFrame:
     """

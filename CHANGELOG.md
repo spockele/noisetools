@@ -28,6 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - ```leq_t``` alias for the ```ospl_t``` function to reflect the actual quantity that is measured.
 
 
+- ```hawc2``` module:
+  - Added function ```read_psd``` to only read the PSD data from the HAWC2 noise output files.
+
+
 ### Changed
 - ```WavFile``` class:
   - All in-place function behaviour has been changed to returning a new ```WavFile``` instance.
@@ -56,6 +60,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Static methods ```seconds_to_mmssms()``` and ```mmssms_to_seconds()``` are deprecated.
   - Method ```_two_channel_to_wav()``` is deprecated.
   - Attribute ```length``` is replaced by ```size``` to match numpy and pandas nomenclature.
+
+
+- ```hawc2``` module:
+  - The word 'hawc2' has been removed from all function names.
+  - The function name ```fname_hawc2_noise_psd``` is changed to ```noise_fname```.
+  - The function name ```extract_hawc2_noise``` is changed to ```extract_psd```.
 
 
 [//]: # (### Removed)
