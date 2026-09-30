@@ -137,7 +137,7 @@ def l_time_weighted(signal: list | np.ndarray,
     return 10 * np.log10(p2_time_weighted(signal, fs, mode, weighting) / (2e-5 ** 2))
 
 
-@warnings.deprecated('The function equivalent_pressure() is depracated, and renamed to p2eq().')
+@warnings.deprecated('The function equivalent_pressure() is deprecated, and renamed to p2eq().')
 def equivalent_pressure(signal: list | np.ndarray,
                         fs: int | float | np.number,
                         weighting: Literal['A', 'C'] | None = None,
