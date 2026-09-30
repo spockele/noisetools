@@ -138,22 +138,11 @@ def l_time_weighted(signal: list | np.ndarray,
 
 
 @warnings.deprecated('The function equivalent_pressure() is depracated, and renamed to p2eq().')
-def equivalent_pressure(*args, **kwargs, ) -> float:
-    """
-    DEPRECATED
-
-    Calculate the equivalent pressure (Pe^2) of the input sound signal.
-
-    Parameters
-    ----------
-    See sound_levels.p2eq().
-
-    Returns
-    -------
-    Equivalent pressure in Pa^2 (weighted to selected weighting)
-
-    """
-    return p2eq(*args, **kwargs)
+def equivalent_pressure(signal: list | np.ndarray,
+                        fs: int | float | np.number,
+                        weighting: Literal['A', 'C'] | None = None,
+                        ) -> float:
+    return p2eq(signal, fs, weighting)
 
 
 def p2eq(signal: list | np.ndarray,
@@ -220,22 +209,13 @@ def ospl(signal: list | np.ndarray,
 
 
 @warnings.deprecated('The function ospl_t_out() is deprecated, and renamed to t_out().')
-def ospl_t_out(*args, **kwargs, ) -> np.ndarray:
-    """
-    DEPRECATED
-
-    Calculate the matching time series for the ospl_t function.
-
-    Parameters
-    ----------
-    See sound_levels.t_out().
-
-    Returns
-    -------
-    Time (seconds) at which the OSPL is calculated. Determined as the central timestamp
-        in the sections of length delta_t.
-    """
-    return t_out(*args, **kwargs)
+def ospl_t_out(signal_size: int,
+               fs: int | float | np.number,
+               delta_t: float | np.number = 1.,
+               complete: bool = True,
+               centered: bool = True,
+               ) -> np.ndarray:
+    return t_out(signal_size, fs, delta_t, complete, centered)
 
 
 def t_out(signal_size: int,
@@ -388,20 +368,13 @@ def leq_t(signal: list | np.ndarray,
 
 
 @warnings.deprecated('The function ospl_t() is deprecated, and renamed to leq_t().')
-def ospl_t(*args, **kwargs) -> np.ndarray:
-    """
-    Calculate the equivalent sound pressure level over time, of a digital signal.
-
-    Parameters
-    ----------
-    See sound_levels.leq_t().
-
-    Returns
-    -------
-    Leq (dB) (weighted to selected weighting) at the timestamps defined by delta_t.
-
-    """
-    return leq_t(*args, **kwargs)
+def ospl_t(signal: list | np.ndarray,
+           fs: int | float | np.number,
+           delta_t: float | np.number = 1.,
+           complete: bool = True,
+           weighting: Literal['A', 'C'] | None = None,
+           ) -> np.ndarray:
+    return leq_t(signal, fs, delta_t, complete, weighting)
 
 
 def octave_index(fs: int | float | np.number,
