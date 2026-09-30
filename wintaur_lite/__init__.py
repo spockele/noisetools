@@ -40,6 +40,7 @@ import scipy.io as spio
 from wetb import hawc2
 import pandas as pd
 import numpy as np
+import h5py
 import os
 
 import noisetools.wintaur as wt
@@ -216,13 +217,14 @@ class WinTAurCase(wt.WinTAurCase):
         # Initialise a mapping of the microphone number to the name given in the input file.
         mapping = pd.DataFrame(index=pd.Index([], name='mic'), columns=['name', 'x', 'y', 'z'])
         # Add the noise observation points to the htc file.
-        for num, observer in enumerate(self['observers'].values()):
+        for num, observer in enumerate(self['observers']):
             htc.aero.aero_noise.add_line('xyz_observer', observer['pos'], comments='')
             mapping.loc[num + 1, :] = [observer['name'], *observer['pos']]
 
         # Save the microphone name mapping to the microphones folder.
         if not os.path.isdir(f'{self.project_path}/microphones'):
             os.mkdir(f'{self.project_path}/microphones')
+
         mapping.to_csv(f'{self.project_path}/microphones/{self['hawc2_noise']['fname']}.csv')
 
         # Add the dll section
@@ -308,34 +310,43 @@ class WinTAurCase(wt.WinTAurCase):
 
         return blade_stations
 
-    def run(self):
+    def run_obs(self,
+                obs: int,
+                observer: dict[str, str | list[float]],
+                matrix_ref: bool = False,
+                label: str | None = None,
+                variation: pd.Series | None = None,
+                ):
         """
         Run this auralisation case.
         """
-        # Run HAWC2 if so desired by the input file.
-        if self['hawc2_noise']['run']:
-            self._hawc2_noise()
+        if (variation is not None) and (label is None):
+            raise ValueError('Parameter label should be defined when parameter variation is defined.')
 
-        # Create the wav file output folder in the project directory.
-        if not os.path.exists(self.wav_path):
-            os.mkdir(self.wav_path)
-
-
+        # Matrix overwrite for the propagation turbulence.
+        turb = self['conditions']['turb'] if variation is None else variation['turb']
         # First preparation of the turbulence input
-        if self['conditions']['turb'] in ('weak', 'medium', 'strong'):
-            mu2: float = {'weak': 1e-6, 'medium': 1e-5, 'strong': 1e-4}[self['conditions']['turb']]
+        if turb in ('weak', 'medium', 'strong'):
+            mu2: float = {'weak': 1e-6, 'medium': 1e-5, 'strong': 1e-4}[turb]
         else:
-            mu2: Literal[0, 1] = int(self['conditions']['turb'])
+            mu2: Literal[0, 1] = int(turb)
 
-        atmosphere = (self['conditions']['humi'], self['conditions']['pres'], 273.15 + self['conditions']['temp'])
-        sigma_e = sigma_e_dict[self['conditions']['grnd']]
+        # Matrix overwrite for the humidity.
+        humi = self['conditions']['humi'] if variation is None else variation['humi']
+        # Set the atmospheric parameters for the atmospheric absorption model.
+        atmosphere = (humi, self['conditions']['pres'], 273.15 + self['conditions']['temp'])
 
+        # Matrix overwrite for the ground material.
+        grnd = self['conditions']['grnd'] if variation is None else variation['grnd']
+
+        # Matrix overwrite for the noise generation mechanism.
+        mech = self["reconstruction"]["mech"] if variation is None else variation['mech']
         # Create the list of noise generation mechanisms to auralise.
-        if self["reconstruction"]["mech"] == 'All':
+        if mech == 'All':
             # Tip noise is not auralised, because it is not calculated in HAWC2.
             mechanisms = ['Total', 'TI', 'TE', 'ST', ]
         else:
-            mechanisms = [self["reconstruction"]["mech"], ]
+            mechanisms = [mech, ]
 
 
         # Set the reconstruction sampling frequency.
@@ -347,7 +358,7 @@ class WinTAurCase(wt.WinTAurCase):
                                               fft_mode='onesided2X', scale_to='psd'
                                               )
 
-        print(f'\tReading simulation data...')
+        print(f'\t - Reading simulation data.')
         # Read the HAWC2 simulation output.
         _, dat = h2.read_res(self.project_path, f'./res/{self['hawc2_noise']['fname']}', )
 
@@ -357,7 +368,10 @@ class WinTAurCase(wt.WinTAurCase):
         # Extract the operational data.
         operational_data = dat.iloc[:, rr_idx:].copy(deep=True)
 
-        if self['propagation']['mode'] == 'distribute':
+        # Matrix overwrite for the propagation mode.
+        mode = self['propagation']['mode'] if variation is None else variation['mode']
+
+        if mode == 'distribute':
             # Set the radii for the distributed sources.
             r = np.linspace(0, (self['propagation']['rotor_diameter'] - self['propagation']['hub_diameter']) / 2,
                             num=self['propagation']['n_sources']
@@ -386,7 +400,7 @@ class WinTAurCase(wt.WinTAurCase):
                                                                                k=1, axis=1
                                                                                )(r)
 
-        elif self['propagation']['mode'] == 'point':
+        elif mode == 'point':
             # Create a structured DataFrame for the point source positions.
             source_pos = pd.DataFrame(dat.iloc[:, :9].values, dtype=float,
                                       index=dat.index.copy(deep=True),
@@ -395,103 +409,156 @@ class WinTAurCase(wt.WinTAurCase):
                                                                          )
                                       )
 
-        # Loop over the defined observer positions.
-        for obs, obs_pos in enumerate(self['observers'].values()):
-            mic = obs + 1
-            print(f'\tAuralising noise for observer position {mic}.')
-            # # Load the noise file.
-            h2_noise: pd.DataFrame = h2.read_psd(self.project_path, self['hawc2_noise']['fname'], mic, start_at='hawc2', )
+        mic = obs + 1
+        obs_pos = observer['pos']
 
-            if mu2 in (0, 1):
-                turb = mu2
-            else:
-                l0: float = min(abs(obs_pos[2]), 9.)
-                l0: float = max(l0, 1.)
-                turb: tuple[float, float] = (l0, mu2)
+        # # Load the noise file.
+        h2_noise: pd.DataFrame = h2.read_psd(self.project_path, self['hawc2_noise']['fname'], mic, start_at='hawc2', )
 
-            for mechanism in mechanisms:
-                print(f'\t - {mechanism} noise')
+        if mu2 in (0, 1):
+            turb = mu2
+        else:
+            l0: float = min(abs(obs_pos[2]), 9.)
+            l0: float = max(l0, 1.)
+            turb: tuple[float, float] = (l0, mu2)
 
-                # Set up the random number generator
-                rng = np.random.default_rng(self['reconstruction']['seed'])
+        for mechanism in mechanisms:
+            print(f'\t - Auralising {mechanism} noise')
 
-                sig_final = []
-                # Loop over the three blades
-                for blade in (1, 2, 3):
-                    # Extract the specific PSD for this blade
-                    psd = h2.extract_psd(h2_noise, f'Blade {blade}', mechanism)
+            # Set up the random number generator
+            rng = np.random.default_rng(self['reconstruction']['seed'])
 
-                    sig = broadband_synthesis(np.sqrt(psd), rng=rng, fs=fs, overlap=overlap)
+            sig_final = []
+            # Loop over the three blades
+            for blade in (1, 2, 3):
+                # Extract the specific PSD for this blade
+                psd = h2.extract_psd(h2_noise, f'Blade {blade}', mechanism)
 
-                    t_idx = np.round(stft.t(sig.size) + psd.columns[0], 2)
+                sig = broadband_synthesis(np.sqrt(psd), rng=rng, fs=fs, overlap=overlap)
 
-                    propagation_correction = pd.DataFrame(None, dtype=float,
-                                                          index=pd.Index(stft.f, name='f'),
-                                                          columns=pd.Index(t_idx, name='t'),
+                t_idx = np.round(stft.t(sig.size) + psd.columns[0], 2)
+
+                propagation_correction = pd.DataFrame(None, dtype=float,
+                                                      index=pd.Index(stft.f, name='f'),
+                                                      columns=pd.Index(t_idx, name='t'),
+                                                      )
+
+                if mode == 'distribute':
+                    for ti, t in enumerate(t_idx):
+                        pn0_p0 = source_intensity_scaling(r,
+                                                          operational_data.loc[t, 'Omega'],
+                                                          operational_data.loc[t, 'WSP gl. coo.,Vy'],
+                                                          self['propagation']['hub_diameter'] / 2,
+                                                          ae_filename,
+                                                          self['hawc2_noise']['ae_set'],
                                                           )
 
-                    if self['propagation']['mode'] == 'distribute':
-                        for ti, t in enumerate(t_idx):
-                            pn0_p0 = source_intensity_scaling(r,
-                                                              operational_data.loc[t, 'Omega'],
-                                                              operational_data.loc[t, 'WSP gl. coo.,Vy'],
-                                                              self['propagation']['hub_diameter'] / 2,
-                                                              ae_filename,
-                                                              self['hawc2_noise']['ae_set'],
-                                                              )
-
-                            src_pos = (source_pos.loc[t, (blade, 'x')].values,
-                                       source_pos.loc[t, (blade, 'y')].values,
-                                       source_pos.loc[t, (blade, 'z')].values,
-                                       )
-
-                            p_p0, ps_p0 = propagation_multiple(stft.f[1:], sigma_e,
-                                                               src_pos, obs_pos,
-                                                               np.sqrt(pn0_p0 / sum(pn0_p0)),
-                                                               coherence_loss=turb,
-                                                               atmosphere=atmosphere,
-                                                               )
-
-                            propagation_correction.iloc[1:, ti] = np.sqrt(p_p0 / ps_p0)
-
-                    elif self['propagation']['mode'] == 'point':
-                        src_pos = (source_pos.loc[t_idx, (blade, 'x')].values.flatten(),
-                                   source_pos.loc[t_idx, (blade, 'y')].values.flatten(),
-                                   source_pos.loc[t_idx, (blade, 'z')].values.flatten(),
+                        src_pos = (source_pos.loc[t, (blade, 'x')].values,
+                                   source_pos.loc[t, (blade, 'y')].values,
+                                   source_pos.loc[t, (blade, 'z')].values,
                                    )
 
-                        p1, p2, r1, r2 = propagation_single(stft.f[1:], sigma_e,
-                                                            src_pos, obs_pos,
-                                                            coherence_loss=turb,
-                                                            atmosphere=atmosphere,
-                                                            )
+                        p_p0, ps_p0 = propagation_multiple(stft.f[1:], sigma_e_dict[grnd],
+                                                           src_pos, obs_pos,
+                                                           np.sqrt(pn0_p0 / sum(pn0_p0)),
+                                                           coherence_loss=turb,
+                                                           atmosphere=atmosphere,
+                                                           )
 
-                        propagation_correction.iloc[1:, :] = (np.abs(p1 / r1 + p2 / r2) * r1).T
+                        propagation_correction.iloc[1:, ti] = np.sqrt(p_p0 / ps_p0)
 
-                    elif self['propagation']['mode'] == 'constant':
-                        propagation_correction.loc[:, :] = 10 ** (self['propagation']['constant'] / 20)
+                elif mode == 'point':
+                    src_pos = (source_pos.loc[t_idx, (blade, 'x')].values.flatten(),
+                               source_pos.loc[t_idx, (blade, 'y')].values.flatten(),
+                               source_pos.loc[t_idx, (blade, 'z')].values.flatten(),
+                               )
 
-                    propagation_correction.iloc[0, :] = propagation_correction.iloc[1, :]
-                    propagation_correction.to_csv(f'{self.project_path}/propagation/{self.case_name}_mic{mic}.csv')
+                    p1, p2, r1, r2 = propagation_single(stft.f[1:], sigma_e_dict[grnd],
+                                                        src_pos, obs_pos,
+                                                        coherence_loss=turb,
+                                                        atmosphere=atmosphere,
+                                                        )
 
-                    x_stft = stft.stft(sig)
-                    x_stft = x_stft * propagation_correction.values
-                    sig_final.append(stft.istft(x_stft))
+                    propagation_correction.iloc[1:, :] = (np.abs(p1 / r1 + p2 / r2) * r1).T
 
-                sig_final = np.sum(np.array(sig_final), axis=0)
+                elif mode == 'constant':
+                    propagation_correction.loc[:, :] = 10 ** (self['propagation']['constant'] / 20)
 
-                # Set the full wav path for this case.
+                propagation_correction.iloc[0, :] = propagation_correction.iloc[1, :]
+
+                x_stft = stft.stft(sig)
+                x_stft = x_stft * propagation_correction.values
+                sig_final.append(stft.istft(x_stft))
+
+            sig_final = np.sum(np.array(sig_final), axis=0)
+
+            # Set the full wav path for this case.
+            if self['mode'] == 'normal' or matrix_ref:
                 if mechanism == 'Total':
                     wav_path = self.base_wav_path + f'_mic{mic}.wav'
                 else:
                     wav_path = self.base_wav_path + f'_mic{mic}_{mechanism}.wav'
+            else:
+                wav_path = self.base_wav_path + f'_mic{mic}_{label}_{variation.name}.wav'
 
-                # Write to a wav file.
-                spio.wavfile.write(wav_path, self['reconstruction']['fs'], sig_final.astype(np.float32))
+            # Write to a wav file.
+            spio.wavfile.write(wav_path, self['reconstruction']['fs'], sig_final.astype(np.float32))
 
-            mic += 1
+    def run(self):
+        """
 
-        print()
+        """
+        # Run HAWC2 if so desired by the input file.
+        if self['hawc2_noise']['run']:
+            self._hawc2_noise()
+
+        # Create the wav file output folder in the project directory.
+        if not os.path.exists(self.wav_path):
+            os.mkdir(self.wav_path)
+
+
+        if self['mode'] == 'normal':
+            for obs, observer in enumerate(self['observers']):
+                print(f'\tAuralising noise for observer position {obs + 1}.')
+                self.run_obs(obs, observer)
+                print()
+
+        elif self['mode'] == 'matrix':
+            if not os.path.exists(f'{self.project_path}/h5'):
+                os.mkdir(f'{self.project_path}/h5')
+
+            matrix = pd.read_csv(f'{self.project_path}/{self.case_name}_matrix.csv',
+                                 index_col=0
+                                 )
+            matrix.loc[:, 'humi'] = matrix.loc[:, 'humi'].astype(float)
+
+            observers = {}
+            variations = {}
+            for label in matrix.index:
+                observers[label] = [obs for obs in str(matrix.loc[label, 'observers']).split(';')]
+                col_all = matrix.columns.values[matrix.loc[label].values == 'All']
+
+                if col_all:
+                    param_variations = self.param_variations[col_all.item()]
+                    row_repeat = np.tile(matrix.loc[label].values, (len(param_variations), 1))
+                    row_repeat = pd.DataFrame(row_repeat, columns=matrix.columns)
+                    row_repeat.loc[:, col_all.item()] = param_variations
+                    variations[label] = row_repeat
+                else:
+                    variations[label] = pd.DataFrame(matrix.loc[[label]])
+
+            for obs, observer in enumerate(self['observers']):
+                print(f'\tAuralising noise for observer position {obs + 1}.')
+                self.run_obs(obs, observer, matrix_ref=True)
+
+                print(f'\tAuralising matrix variations.')
+                for label in matrix.index:
+                    if observer['name'] in observers[label] or observers[label][0] == 'nan':
+                        for idx in variations[label].index:
+                            print(f'\t{label} - {variations[label].loc[idx].name}')
+                            self.run_obs(obs, observer, False, label, variations[label].loc[idx])
+
+                print()
 
 
 class WinTAurProject(wt.WinTAurProject):
@@ -508,14 +575,8 @@ class WinTAurProject(wt.WinTAurProject):
         cases = self.cases if run_all == 'all' else [self.cases[int(run_nr)] for run_nr in run_all.split(' ')]
 
         for case in cases:
-            if case['mode'] == 'normal':
-                print(f'Running case: {case.case_name}')
-                case.run()
-            elif case['mode'] == 'matrix':
-                print(f'Running case (matrix mode): {case.case_name}')
-                case_matrix = pd.read_csv(f'{self.project_path}/{case.case_name}_matrix.csv',
-                                          index_col=0
-                                          )
+            print(f'Running case: {case.case_name}')
+            case.run()
 
 
 def main():
