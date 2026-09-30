@@ -43,9 +43,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - Parameter ```wav``` of the class can now only be a 2D numpy array. Creation of a ```WavFile``` instance with 1D arrays should be done with ```from_two_channel()``` and ```from_one_channel```.
     - Parameter ```filename``` of the ```write()``` function no longer overwrites the attribute ```self.filename```.
 
+
 - ```hawc2``` module:
   - ```read_hawc2_noise_psd``` function: changed observer position output to a tuple to alleviate typehint issues in other codes.
   - Modifications of path typehints to reduce small annoyances in other codes.
+
+
+- ```wintaur``` module:
+  - Input files now always require the observer positions to be defined.
 
 
 - ```sound_levels``` module:
