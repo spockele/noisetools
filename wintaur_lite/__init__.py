@@ -349,7 +349,7 @@ class WinTAurCase(wt.WinTAurCase):
 
         print(f'\tReading simulation data...')
         # Read the HAWC2 simulation output.
-        _, dat = h2.read_hawc2_res(self.project_path, f'./res/{self['hawc2_noise']['fname']}', )
+        _, dat = h2.read_res(self.project_path, f'./res/{self['hawc2_noise']['fname']}', )
 
         # Define the final index of where to find the aerosection positions.
         rr_idx = (9 + 3 * 3 * self['hawc2_noise']['aerosections'])
@@ -395,14 +395,12 @@ class WinTAurCase(wt.WinTAurCase):
                                                                          )
                                       )
 
-        # Loop over the existing microphone outputs of the HAWC2 noise output
-        mic = 1
-        while os.path.exists(h2.fname_hawc2_noise_psd(self.project_path, self['hawc2_noise']['fname'], mic)):
+        # Loop over the defined observer positions.
+        for obs, obs_pos in enumerate(self['observers'].values()):
+            mic = obs + 1
             print(f'\tAuralising noise for observer position {mic}.')
-            # Load the noise file.
-            h2_noise, h2_res, obs_pos = h2.read_hawc2_noise_psd(self.project_path, self['hawc2_noise']['fname'], mic,
-                                                                start_at='hawc2'
-                                                                )
+            # # Load the noise file.
+            h2_noise: pd.DataFrame = h2.read_psd(self.project_path, self['hawc2_noise']['fname'], mic, start_at='hawc2', )
 
             if mu2 in (0, 1):
                 turb = mu2
@@ -421,7 +419,7 @@ class WinTAurCase(wt.WinTAurCase):
                 # Loop over the three blades
                 for blade in (1, 2, 3):
                     # Extract the specific PSD for this blade
-                    psd = h2.extract_hawc2_noise(h2_noise, f'Blade {blade}', mechanism)
+                    psd = h2.extract_psd(h2_noise, f'Blade {blade}', mechanism)
 
                     sig = broadband_synthesis(np.sqrt(psd), rng=rng, fs=fs, overlap=overlap)
 
@@ -510,20 +508,26 @@ class WinTAurProject(wt.WinTAurProject):
         cases = self.cases if run_all == 'all' else [self.cases[int(run_nr)] for run_nr in run_all.split(' ')]
 
         for case in cases:
-            print(f"Running case: '{case.case_name}'")
-            case.run()
+            if case['mode'] == 'normal':
+                print(f'Running case: {case.case_name}')
+                case.run()
+            elif case['mode'] == 'matrix':
+                print(f'Running case (matrix mode): {case.case_name}')
+                case_matrix = pd.read_csv(f'{self.project_path}/{case.case_name}_matrix.csv',
+                                          index_col=0
+                                          )
 
 
 def main():
     """
     Main function to call from the run script.
     """
-    project = input(f'Enter project path here: ')
-    project = WinTAurProject(project)
-    project.run()
+    # project = input(f'Enter project path here: ')
+    # project = WinTAurProject(project)
+    # project.run()
 
-    # # Temporary overwrite for testing purposes.
-    # case_name = 'aeronoise_test_point'
-    # print(f"Running case: {case_name}")
-    # case = WinTAurCase('nrel_test', case_name)
-    # case.run()
+    # Temporary overwrite for testing purposes.
+    case_name = 'aeronoise_test'
+    print(f"Running case: {case_name}")
+    case = WinTAurCase('nrel_test', case_name)
+    case.run()
