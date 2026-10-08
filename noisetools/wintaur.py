@@ -56,7 +56,6 @@ class WinTAurCase(ConfigObj):
         # Define the path of this specific case.
         self.case_path: str = os.path.join(project_path, case_name + '.aurlite')
         self.wav_path = os.path.join(self.project_path, 'wav')
-        self.base_wav_path = os.path.join(self.wav_path, case_name)
         # Initialise the ConfigObj class.
         if new:
             # From scratch.
@@ -112,8 +111,6 @@ class WinTAurCase(ConfigObj):
         # First raise a VdtMissingValue in case no observers are defined.
         if not self['observers']:
             raise VdtMissingValue(f"{self.case_path}: Section ['observers']: no observers defined.")
-        else:
-            self['observers'] = list(self['observers'].values())
 
         # Only after that, warn the user of extra entries in the case file.
         for warn_msg in extra_warn:
@@ -127,25 +124,37 @@ class WinTAurCase(ConfigObj):
 
     def generate_matrix(self,
                         labels: list[str],
-                        humi: float | list[float] = 80.,
                         turb: Literal['weak', 'medium', 'strong', 'All'] | Literal[0, 1] | list[Literal['weak', 'medium', 'strong', 'All'] | Literal[0, 1]] = 1,
                         grnd: Literal['snow', 'forest', 'grass', 'dirt_roadside', 'dirt', 'asphalt', 'concrete', 'perfect', 'absorb','All'] | list[Literal['snow', 'forest', 'grass', 'dirt_roadside', 'dirt', 'asphalt', 'concrete', 'perfect', 'absorb', 'All']] = 'grass',
                         mode: Literal['point', 'distribute', 'constant', 'All'] | list[Literal['point', 'distribute', 'constant', 'All']] = 'distribute',
                         observers: list[int] | list[list[int]] | None = None,
                         mech: Literal['Total', 'TI', 'TE', 'ST', 'TP', 'All'] | list[Literal['Total', 'TI', 'TE', 'ST', 'TP', 'All']] = 'Total',
                         ):
+        """
 
+        Parameters
+        ----------
+        labels
+        turb
+        grnd
+        mode
+        observers
+        mech
+
+        Returns
+        -------
+
+        """
+        self['mode'] = 'matrix'
+        self.write()
 
         observers = np.array(observers, dtype=str)
         if observers.ndim == 2:
             observers = [';'.join(obs_list) for obs_list in observers]
         elif observers.ndim == 1:
             observers = len(labels) * [';'.join(observers)]
-        print(observers)
 
-        params = {'humi': humi, 'turb': turb, 'grnd': grnd,
-                  'mode': mode, 'observers': observers, 'mech': mech,
-                  }
+        params = {'turb': turb, 'grnd': grnd, 'mode': mode, 'observers': observers, 'mech': mech, }
 
         try:
             matrix = pd.DataFrame(params, index=labels)
@@ -165,8 +174,38 @@ class WinTAurCase(ConfigObj):
         matrix.to_csv(f'{self.project_path}/{self.case_name}_matrix.csv')
         return matrix
 
-    def load_matrix(self):
-        pass
+    def load_matrix(self) -> tuple[list, dict[str, list], dict[str, pd.DataFrame]]:
+        """
+
+        Returns
+        -------
+
+        """
+        matrix = pd.read_csv(f'{self.project_path}/{self.case_name}_matrix.csv',
+                             index_col=0
+                             )
+
+        observers = {}
+        variations = {}
+
+        for label in matrix.index:
+            observers[label] = [obs for obs in str(matrix.loc[label, 'observers']).split(';')]
+            matrix.drop('observers', axis='columns')
+
+            col_all = matrix.columns.values[matrix.loc[label].values == 'All']
+
+            if col_all:
+                param_variations = self.param_variations[col_all.item()]
+
+                row_repeat = np.tile(matrix.loc[label].values, (len(param_variations), 1))
+                row_repeat = pd.DataFrame(row_repeat, index=param_variations, columns=matrix.columns)
+
+                row_repeat.loc[:, col_all.item()] = param_variations
+                variations[label] = row_repeat
+            else:
+                variations[label] = pd.DataFrame(matrix.loc[[label]])
+
+        return list(matrix.index.values), observers, variations
 
 
 class WinTAurProject:
@@ -221,7 +260,7 @@ class WinTAurProject:
                  pres: float = 101325.,
                  dens: float = 1.225,
                  humi: float = 80.,
-                 turb: Literal['weak', 'medium', 'strong'] | Literal[0, 1] = 1,
+                 turb: Literal['weak', 'medium', 'strong', '0', '1'] = '1',
                  grnd: Literal['snow', 'forest', 'grass', 'dirt_roadside', 'dirt', 'asphalt', 'concrete', 'plywood'] = 'grass',
 
                  run: bool = False,
@@ -258,7 +297,7 @@ class WinTAurProject:
                  mech: Literal['Total', 'TI', 'TE', 'ST', 'TP', 'All'] = 'Total',
                  fs: int = 48000,
                  overlap: int = 3
-                 ) -> None:
+                 ) -> WinTAurCase:
         """
         Creates a new case in this project.
 
@@ -449,11 +488,11 @@ class WinTAurProject:
 
         # Add the observer locations if they are defined.
         if observers is not None:
-            new_case['observers'] = []
+            new_case['observers'] = {}
             for obs, observer in enumerate(observers):
-                new_case['observers'][obs] = {}
-                new_case['observers'][obs]['name'] = observer[0]
-                new_case['observers'][obs]['pos'] = observer[1:4]
+                new_case['observers'][str(obs)] = {}
+                new_case['observers'][str(obs)]['name'] = observer[0]
+                new_case['observers'][str(obs)]['pos'] = observer[1:4]
 
         # Add the reconstruction parameters.
         new_case['reconstruction'] = {}
@@ -470,3 +509,5 @@ class WinTAurProject:
         # Add the case to the project level lists.
         self.case_names.append(case_name)
         self.cases.append(new_case)
+
+        return new_case
