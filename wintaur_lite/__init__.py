@@ -330,10 +330,8 @@ class WinTAurCase(wt.WinTAurCase):
         else:
             mu2: Literal[0, 1] = int(turb)
 
-        # Matrix overwrite for the humidity.
-        humi = self['conditions']['humi'] if variation is None else variation['humi']
         # Set the atmospheric parameters for the atmospheric absorption model.
-        atmosphere = (humi, self['conditions']['pres'], 273.15 + self['conditions']['temp'])
+        atmosphere = (self['conditions']['humi'], self['conditions']['pres'], 273.15 + self['conditions']['temp'])
 
         # Matrix overwrite for the ground material.
         grnd = self['conditions']['grnd'] if variation is None else variation['grnd']
@@ -490,15 +488,16 @@ class WinTAurCase(wt.WinTAurCase):
                 sig_final.append(stft.istft(x_stft))
 
             sig_final = np.sum(np.array(sig_final), axis=0)
+            sig_final = sig_final - np.mean(sig_final)
 
-            # Set the full wav path for this case.
+            # Set the full wav path for this case, and write to a wav file.
             if self['mode'] == 'normal' or matrix_ref:
-                wav_path = f'{self.base_wav_path}_mic{mic}_{mechanism}.wav'.replace('_Total', '')
+                wav_path = f'{self.wav_path}/{self.case_name}_mic{mic}_{mechanism}.wav'.replace('_Total', '')
             else:
-                wav_path = f'{self.base_wav_path}_mic{mic}_{label}_{variation.name}.wav'
+                wav_path = f'{self.wav_path}/{self.case_name}/{label}_{variation.name}_mic{mic}.wav'
 
-            # Write to a wav file.
-            spio.wavfile.write(wav_path, self['reconstruction']['fs'], sig_final.astype(np.float32))
+            WavFile.from_one_channel(wav_path, sig_final, self['reconstruction']['fs']).write(overwrite=True, pcm='s16')
+
 
     def run(self):
         """
@@ -514,86 +513,31 @@ class WinTAurCase(wt.WinTAurCase):
 
 
         if self['mode'] == 'normal':
-            for obs, observer in enumerate(self['observers']):
+            for obs, observer in self['observers'].items():
+                obs = int(obs)
                 print(f'\tAuralising noise for observer position {obs + 1}.')
                 self.run_obs(obs, observer)
                 print()
 
         elif self['mode'] == 'matrix':
-            if not os.path.exists(f'{self.project_path}/h5'):
-                os.mkdir(f'{self.project_path}/h5')
+            if not os.path.exists(f'{self.wav_path}/{self.case_name}'):
+                os.mkdir(f'{self.wav_path}/{self.case_name}')
 
-            matrix = pd.read_csv(f'{self.project_path}/{self.case_name}_matrix.csv',
-                                 index_col=0
-                                 )
-            matrix.loc[:, 'humi'] = matrix.loc[:, 'humi'].astype(float)
+            labels, observers, variations = self.load_matrix()
 
-            observers = {}
-            variations = {}
-            for label in matrix.index:
-                observers[label] = [obs for obs in str(matrix.loc[label, 'observers']).split(';')]
-                col_all = matrix.columns.values[matrix.loc[label].values == 'All']
-
-                if col_all:
-                    param_variations = self.param_variations[col_all.item()]
-                    row_repeat = np.tile(matrix.loc[label].values, (len(param_variations), 1))
-                    row_repeat = pd.DataFrame(row_repeat, columns=matrix.columns)
-                    row_repeat = row_repeat.drop('observers', axis='columns')
-                    row_repeat.loc[:, col_all.item()] = param_variations
-                    row_repeat = row_repeat.convert_dtypes()
-                    variations[label] = row_repeat
-                else:
-                    variations[label] = pd.DataFrame(matrix.loc[[label]]).drop('observers', axis='columns')
-
-            for obs, observer in enumerate(self['observers']):
+            for obs, observer in self['observers'].items():
+                obs = int(obs)
                 print(f'\tAuralising noise for observer position {obs + 1}.')
                 self.run_obs(obs, observer, matrix_ref=True)
-                store_h5 = np.any([str(obs + 1) in observers[label] or observers[label][0] == 'nan' for label in matrix.index])
-                if store_h5:
-                    with h5py.File(f'{self.project_path}/h5/{self.case_name}_mic{obs + 1}_.h5', 'w') as h5:
-                        if self['reconstruction']['mech'] == 'All':
-                            # Tip noise is not auralised, because it is not calculated in HAWC2.
-                            mechanisms = ['Total', 'TI', 'TE', 'ST', ]
-                        else:
-                            mechanisms = [self['reconstruction']['mech'], ]
 
-                        dat = []
-                        for mechanism in mechanisms:
-                            wav = WavFile(f'{self.base_wav_path}_mic{obs + 1}_{mechanism}.wav'.replace('_Total', ''))
-                            dat.append(wav.sig)
+                print(f'\tAuralising matrix variations for observer position {obs + 1}.')
+                for label in labels:
+                    if str(obs + 1) in observers[label] or observers[label][0] == 'nan':
 
-                        dat = np.stack(dat).T
-                        h5.create_dataset('Baseline', dat.shape, np.float32, dat,
-                                          compression='gzip', compression_opts=6,
-                                          )
-                        h5['Baseline'].attrs.create('Mechanisms', mechanisms)
-                        h5['Baseline'].attrs.create('Unit', 'Pa')
+                        for idx in variations[label].index:
+                            print(f'\t> {label}: {variations[label].loc[idx].name}')
+                            self.run_obs(obs, observer, False, label, variations[label].loc[idx])
 
-                        h5.create_dataset('Time', wav.time.shape, np.float32, wav.time.astype(np.float32),
-                                          compression='gzip', compression_opts=6,
-                                          )
-                        h5['Time'].attrs.create('Unit', 's')
-
-                        h5.attrs.create('Microphone position', observer['pos'])
-                        h5.attrs.create('Sampling frequency', np.int32(self['reconstruction']['fs']))
-
-                        print(f'\tAuralising matrix variations.')
-                        for label in matrix.index:
-                            if str(obs + 1) in observers[label] or observers[label][0] == 'nan':
-                                dat = []
-                                for idx in variations[label].index:
-                                    print(f'\t{label} - {variations[label].loc[idx].name}')
-                                    self.run_obs(obs, observer, False, label, variations[label].loc[idx])
-                                    wav = WavFile(f'{self.base_wav_path}_mic{obs + 1}_{label}_{variations[label].loc[idx].name}.wav')
-                                    dat.append(wav.sig)
-                                    os.remove(f'{self.base_wav_path}_mic{obs + 1}_{label}_{variations[label].loc[idx].name}.wav')
-
-                                dat = np.stack(dat).T
-                                h5.create_dataset(label, dat.shape, np.float32, dat,
-                                                  compression='gzip', compression_opts=6,
-                                                  )
-                                for param in variations[label].columns:
-                                    h5[label].attrs.create(param, list(variations[label].loc[:, param].unique()))
                 print()
 
 
@@ -619,12 +563,12 @@ def main():
     """
     Main function to call from the run script.
     """
-    # project = input(f'Enter project path here: ')
-    # project = WinTAurProject(project)
-    # project.run()
+    project = input(f'Enter project path here: ')
+    project = WinTAurProject(project)
+    project.run()
 
-    # Temporary overwrite for testing purposes.
-    case_name = 'aeronoise_test'
-    print(f"Running case: {case_name}")
-    case = WinTAurCase('nrel_test', case_name)
-    case.run()
+    # # Temporary overwrite for testing purposes.
+    # case_name = 'aeronoise_test'
+    # print(f"Running case: {case_name}")
+    # case = WinTAurCase('nrel_test', case_name)
+    # case.run()
