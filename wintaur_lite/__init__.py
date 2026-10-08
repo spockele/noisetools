@@ -442,6 +442,8 @@ class WinTAurCase(wt.WinTAurCase):
 
                 if mode == 'distribute':
                     for ti, t in enumerate(t_idx):
+                        if ti % 10 == 0:
+                            print(f'\t\t{round(t, 3)} s')
                         pn0_p0 = source_intensity_scaling(r,
                                                           operational_data.loc[t, 'Omega'],
                                                           operational_data.loc[t, 'WSP gl. coo.,Vy'],

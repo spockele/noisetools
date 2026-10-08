@@ -236,10 +236,10 @@ def broadband_stft(delta_t: int | float | np.number,
                 (i.e. ``4.``  and ``('kaiser', 4.)`` are equal.
         See `scipy.signal.get_window` for more details.
     overlap: int | np.integer, optional (default=2)
-        Amount of overlap between the iSTFT grains. This value is used as a mulitplier of nperseg to determine how
-        much the grains will overlap. nperseg = overlap * nhop, and noverlap = (overlap - 1) * nhop.
-        nhop = int(fs * delta_t) + 1, which is the required frequency hop size to achieve the desired sampling
-        frequency, given the spectrogram timestep.
+        Amount of overlap between the iSTFT grains. This value is used as a multiplier of nperseg to determine how
+        much the grains will overlap. nperseg = overlap * nhop, and noverlap = (overlap - 1) * nhop = nperseg - nhop.
+        nhop = int(fs * delta_t), which is the required hop size to achieve the desired sampling frequency,
+        given the spectrogram timestep.
 
     Returns
     -------
@@ -247,7 +247,7 @@ def broadband_stft(delta_t: int | float | np.number,
     """
     # Calculate the required number of points in the frequency axis for proper reconstruction
     # to the desired sampling frequency.
-    nhop: int = int(fs * delta_t) + 1
+    nhop: int = int(fs * delta_t)
     nperseg: int = overlap * nhop
     noverlap: int = nperseg - nhop
 
