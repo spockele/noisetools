@@ -432,7 +432,11 @@ class WavFile:
             wav_write = self._wav
         else:
             pcm = self.pcm_table[pcm]
+            # Warn the user if the signal goes out of the [-1, 1] range, because these values are clipped.
+            if np.any(np.abs(self._wav) >= 1.):
+                warnings.warn('WavFile signal contains values larger than 1 Pa. This results in clipping artefacts!')
             # Convert the pressure signal to the written signal:
+            #  (0) Clip the signal to [-1, 1]
             #  (1) Lift range to [0, 2]
             #  (2) Reduce range to [0, 1]
             #  (3) De-Normalise to [0, (max - min)]
