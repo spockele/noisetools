@@ -107,21 +107,27 @@ class WavFile:
         self._wav: np.ndarray = wav.copy()
         self.fs: int
 
-        # Convert to 32-bit floats, for saving to wavfile purposes.
+        # Convert to 32-bit floats, to allow work with direct Pascal pressures.
         if self._wav.dtype != np.float32:
             if np.issubdtype(self._wav.dtype, np.floating):
                 self._wav = self._wav.astype(np.float32)
+
             elif pcm is None:
                 raise ValueError(f'{filename} is not in PCM f32 format, provide the PCM format to WavFile.')
-            else:
-                pcm = pcm.lower()
 
+            else:
                 if pcm not in self.pcm_table.keys():
-                    raise ValueError('Given WAV file PCM format not supported by noisetools.')
+                    raise ValueError(f'Given WAV file PCM format ({pcm} not supported by noisetools.')
                 elif self.pcm_table[pcm][2] != self._wav.dtype:
                     raise ValueError(f'Provided PCM format ({pcm}) does not match the obtained dtype ({self._wav.dtype}).')
 
+                # Convert the current values to floats.
                 self._wav = self._wav.astype(np.float32)
+                # Multiple steps to convert:
+                #   (1) Lift range to [0, (max - min)],
+                #   (2) Normalise to [0, 1],
+                #   (3) Extend range to [0, 2],
+                #   (4) Lower range to [-1, 1]
                 self._wav = 2 * (self._wav - self.pcm_table[pcm][0]) / (self.pcm_table[pcm][1] - self.pcm_table[pcm][0]) - 1.
 
         # Apply both calibration and normalisation factors to the wav file data.
@@ -401,6 +407,7 @@ class WavFile:
     def write(self,
               overwrite: bool = True,
               filename: str | None = None,
+              pcm: Literal['s32', 's16', 'u8'] = 's32',
               ) -> None:
         """
         Write the information in this instance to a WAV file.
@@ -411,6 +418,9 @@ class WavFile:
             Explicit indication whether to overwrite the WAV file of this instance.
         filename: str, optional
             Optional filename, if writing to a different file is desired.
+        pcm: Literal['s32', 's16', 'u8'], optional (default='s32')
+            Convert the signal to different pcm format before writing.
+            Cannot write in s24, because this is not supported by Scipy.
 
         """
         filename = self.filename if filename is None else filename
@@ -418,10 +428,23 @@ class WavFile:
         if os.path.isfile(self.filename) and not overwrite:
             return
 
-        if self.mono:
-            spio.wavfile.write(filename, self.fs, self._wav.flatten())
+        if pcm == 's32':
+            wav_write = self._wav
         else:
-            spio.wavfile.write(filename, self.fs, self._wav)
+            pcm = self.pcm_table[pcm]
+            # Convert the pressure signal to the written signal:
+            #  (1) Lift range to [0, 2]
+            #  (2) Reduce range to [0, 1]
+            #  (3) De-Normalise to [0, (max - min)]
+            #  (4) Lower range to [min, max]
+            wav_write = (np.clip(self._wav, -1., 1.) + 1.) / 2 * (pcm[1] - pcm[0]) + pcm[0]
+            # Convert the result to the correct datatype, after rounding.
+            wav_write = np.round(wav_write).astype(pcm[2])
+
+        if self.mono:
+            spio.wavfile.write(filename, self.fs, wav_write.flatten())
+        else:
+            spio.wavfile.write(filename, self.fs, wav_write)
 
     def export(self,
                t0: float,
@@ -429,6 +452,7 @@ class WavFile:
                filename: str | None = None,
                fs: int | None = None,
                write: bool = False,
+               pcm: Literal['s32', 's16', 'u8'] = 's32',
                ):
         """
         Export the signal section where t0 <= WavFile.t < t1, to a new WavFile instance.
@@ -443,10 +467,14 @@ class WavFile:
         filename: str, optional
             File name to export partial signal to. Defaults to filename_export.wav.
         fs: int, optional
+            DEPRECATED!
             Sampling frequency for optional resampling before export.
         write: bool, optional
             Write the information of the new instance to a WAV file immediately.
             IMPORTANT: This will ALWAYS overwrite previous wav files with the same filename!
+        pcm: Literal['s32', 's16', 'u8'], optional (default='s32')
+            Convert the signal to different pcm format before writing.
+            Cannot write in s24, because this is not supported by Scipy.
 
         Returns
         -------
@@ -461,6 +489,7 @@ class WavFile:
             resampled = self.resample(fs)
             self.time = resampled.time
             self._wav = resampled._wav
+            self.fs = resampled.fs
 
         if isinstance(t0, str):
             warnings.warn('Use of a string for WavFile.export parameter t0 is deprecated.',
@@ -485,6 +514,6 @@ class WavFile:
         wavfile = self.__class__(filename, wav=self._wav[select, :], fs=self.fs)
 
         if write:
-            wavfile.write(overwrite=True)
+            wavfile.write(overwrite=True, pcm=pcm)
 
         return wavfile
