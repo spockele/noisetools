@@ -491,12 +491,20 @@ class WinTAurCase(wt.WinTAurCase):
             sig_final = sig_final - np.mean(sig_final)
 
             # Set the full wav path for this case, and write to a wav file.
-            if self['mode'] == 'normal' or matrix_ref:
+            if self['mode'] == 'normal':
                 wav_path = f'{self.wav_path}/{self.case_name}_mic{mic}_{mechanism}.wav'.replace('_Total', '')
-            else:
-                wav_path = f'{self.wav_path}/{self.case_name}/{label}_{variation.name}_mic{mic}.wav'
+                # Store as 32-bit file in normal mode.
+                WavFile.from_one_channel(wav_path, sig_final, self['reconstruction']['fs']).write(overwrite=True)
 
-            WavFile.from_one_channel(wav_path, sig_final, self['reconstruction']['fs']).write(overwrite=True, pcm='s16')
+            elif self['mode'] == 'matrix':
+                if matrix_ref:
+                    wav_path = f'{self.wav_path}/{self.case_name}_mic{mic}_{mechanism}.wav'.replace('_Total', '')
+                else:
+                    wav_path = f'{self.wav_path}/{self.case_name}/{label}_{variation.name}_mic{mic}.wav'
+
+                wav = WavFile.from_one_channel(wav_path, sig_final, self['reconstruction']['fs'])
+                # Store as 16-bit file in matrix mode to save storage.
+                wav.write(overwrite=True, pcm='s16')
 
 
     def run(self):
