@@ -155,44 +155,44 @@ class WavFile:
             return self._wav[:, 1]
 
     @property
-    def left(self):
+    def left(self) -> np.ndarray[np.float32]:
         if self.mono:
             raise AttributeError('Mono WavFile objects do not contain attribute WavFile.left.')
         else:
             return self._wav[:, 0]
 
     @property
-    def right(self):
+    def right(self) -> np.ndarray[np.float32]:
         if self.mono:
             raise AttributeError('Mono WavFile objects do not contain attribute WavFile.right.')
         else:
             return self._wav[:, 1]
 
     @property
-    def sig(self):
+    def sig(self) -> np.ndarray[np.float32]:
         if self.mono:
             return self._wav.flatten()
         else:
             raise AttributeError('Stereo WavFile objects do not contain attribute WavFile.sig.')
 
     @property
-    def mono(self):
+    def mono(self) -> bool:
         return self._wav.shape[1] == 1
 
     @property
-    def stereo(self):
+    def stereo(self) -> bool:
         return self._wav.shape[1] == 2
 
     @property
-    def size(self):
+    def size(self) -> int:
         return self._wav.shape[0]
 
     @property
-    def duration(self):
+    def duration(self) -> float:
         return float(self.size / self.fs)
 
     @property
-    def duration_string(self):
+    def duration_string(self) -> str:
         mm = str(int(self.duration / 60)).zfill(2)
         ss = str(int(self.duration % 60)).zfill(2)
         ms = str(int((self.duration % 60) % 1 * 1e3)).zfill(3)
@@ -208,13 +208,15 @@ class WavFile:
             raise NotImplementedError('WavFile only supports addition between WavFile instances.')
 
         if self.fs != other.fs:
-            other.resample(self.fs)
+            raise ValueError('Two WavFile instances should have the same sampling frequency for addition.')
 
         if self.size != other.size:
             raise ValueError('Two WavFile instances require the same length for addition.')
 
-        if self.mono and not other.mono:
+        if self.mono and other.stereo:
             return self.from_two_channel(self.filename, self.sig + other.left, self.sig + other.right, self.fs)
+        elif self.stereo and other.mono:
+            return self.from_two_channel(self.filename, self.left + other.sig, self.right + other.sig, self.fs)
         else:
             return self.__class__(self.filename, wav=self._wav + other._wav, fs=self.fs)
 
