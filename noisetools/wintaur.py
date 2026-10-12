@@ -124,11 +124,12 @@ class WinTAurCase(ConfigObj):
 
     def generate_matrix(self,
                         labels: list[str],
-                        turb: Literal['weak', 'medium', 'strong', 'All'] | Literal[0, 1] | list[Literal['weak', 'medium', 'strong', 'All'] | Literal[0, 1]] = 1,
-                        grnd: Literal['snow', 'forest', 'grass', 'dirt_roadside', 'dirt', 'asphalt', 'concrete', 'perfect', 'absorb','All'] | list[Literal['snow', 'forest', 'grass', 'dirt_roadside', 'dirt', 'asphalt', 'concrete', 'perfect', 'absorb', 'All']] = 'grass',
-                        mode: Literal['point', 'distribute', 'constant', 'All'] | list[Literal['point', 'distribute', 'constant', 'All']] = 'distribute',
+                        turb: Literal['weak', 'medium', 'strong'] | Literal[0, 1] | list[Literal['weak', 'medium', 'strong'] | Literal[0, 1]] = 1,
+                        grnd: Literal['snow', 'forest', 'grass', 'dirt_roadside', 'dirt', 'asphalt', 'concrete', 'perfect', 'absorb'] | list[Literal['snow', 'forest', 'grass', 'dirt_roadside', 'dirt', 'asphalt', 'concrete', 'perfect', 'absorb']] = 'grass',
+                        mode: Literal['point', 'distribute', 'constant'] | list[Literal['point', 'distribute', 'constant']] = 'distribute',
+                        n_sources: float | list[float] | None = None,
                         observers: list[int] | list[list[int]] | None = None,
-                        mech: Literal['Total', 'TI', 'TE', 'ST', 'TP', 'All'] | list[Literal['Total', 'TI', 'TE', 'ST', 'TP', 'All']] = 'Total',
+                        mech: Literal['Total', 'TI', 'TE', 'ST', 'TP'] | list[Literal['Total', 'TI', 'TE', 'ST', 'TP']] = 'Total',
                         ):
         """
 
@@ -138,6 +139,7 @@ class WinTAurCase(ConfigObj):
         turb
         grnd
         mode
+        n_sources
         observers
         mech
 
@@ -154,7 +156,7 @@ class WinTAurCase(ConfigObj):
         elif observers.ndim == 1:
             observers = len(labels) * [';'.join(observers)]
 
-        params = {'turb': turb, 'grnd': grnd, 'mode': mode, 'observers': observers, 'mech': mech, }
+        params = {'turb': turb, 'grnd': grnd, 'mode': mode, 'n_sources': n_sources, 'observers': observers, 'mech': mech, }
 
         try:
             matrix = pd.DataFrame(params, index=labels)
@@ -174,7 +176,7 @@ class WinTAurCase(ConfigObj):
         matrix.to_csv(f'{self.project_path}/{self.case_name}_matrix.csv')
         return matrix
 
-    def load_matrix(self) -> tuple[list, dict[str, list], dict[str, pd.DataFrame]]:
+    def load_matrix(self) -> tuple[pd.DataFrame, dict[str, list]]:
         """
 
         Returns
@@ -186,26 +188,12 @@ class WinTAurCase(ConfigObj):
                              )
 
         observers = {}
-        variations = {}
 
         for label in matrix.index:
             observers[label] = [obs for obs in str(matrix.loc[label, 'observers']).split(';')]
             matrix.drop('observers', axis='columns')
 
-            col_all = matrix.columns.values[matrix.loc[label].values == 'All']
-
-            if col_all:
-                param_variations = self.param_variations[col_all.item()]
-
-                row_repeat = np.tile(matrix.loc[label].values, (len(param_variations), 1))
-                row_repeat = pd.DataFrame(row_repeat, index=param_variations, columns=matrix.columns)
-
-                row_repeat.loc[:, col_all.item()] = param_variations
-                variations[label] = row_repeat
-            else:
-                variations[label] = pd.DataFrame(matrix.loc[[label]])
-
-        return list(matrix.index.values), observers, variations
+        return matrix, observers
 
 
 class WinTAurProject:
