@@ -319,6 +319,10 @@ class WinTAurCase(wt.WinTAurCase):
         """
         Run this auralisation case.
         """
+
+        mic = obs + 1
+        obs_pos = observer['pos']
+
         if (variation is not None) and (label is None):
             raise ValueError('Parameter label should be defined when parameter variation is defined.')
 
@@ -326,9 +330,12 @@ class WinTAurCase(wt.WinTAurCase):
         turb = self['conditions']['turb'] if variation is None else variation['turb']
         # First preparation of the turbulence input
         if turb in ('weak', 'medium', 'strong'):
-            mu2: float = {'weak': 1e-6, 'medium': 1e-5, 'strong': 1e-4}[turb]
-        else:
-            mu2: Literal[0, 1] = int(turb)
+            turb: tuple[float, float] = (max(min(abs(obs_pos[2]), 9.), 1.),
+                                         {'weak': 1e-6, 'medium': 1e-5, 'strong': 1e-4}[turb]
+                                         )
+
+        elif turb in (0, 1):
+            turb: Literal[0, 1] = int(turb)
 
         # Set the atmospheric parameters for the atmospheric absorption model.
         atmosphere = (self['conditions']['humi'], self['conditions']['pres'], 273.15 + self['conditions']['temp'])
@@ -359,19 +366,20 @@ class WinTAurCase(wt.WinTAurCase):
         # Read the HAWC2 simulation output.
         _, dat = h2.read_res(self.project_path, f'./res/{self['hawc2_noise']['fname']}', )
 
-        # Define the final index of where to find the aerosection positions.
-        rr_idx = (9 + 3 * 3 * self['hawc2_noise']['aerosections'])
-
-        # Extract the operational data.
-        operational_data = dat.iloc[:, rr_idx:].copy(deep=True)
-
         # Matrix overwrite for the propagation mode.
         mode = self['propagation']['mode'] if variation is None else variation['mode']
 
         if mode == 'distribute':
+            # Define the final index of where to find the aerosection positions.
+            #  9 indices to skip, then 3 blades, xyz coordinates, and the number of calculation points.
+            rr_idx = 9 + 3 * 3 * self['hawc2_noise']['aerosections']
+
+            # Extract the operational data.
+            operational_data = dat.iloc[:, rr_idx:].copy(deep=True)
+
             # Set the radii for the distributed sources.
             r = np.linspace(0, (self['propagation']['rotor_diameter'] - self['propagation']['hub_diameter']) / 2,
-                            num=self['propagation']['n_sources']
+                            num=self['propagation']['n_sources'] if variation is None else variation['n_sources']
                             )
 
             ae_filename = os.path.join(self.project_path, self['hawc2_noise']['ae_filename'])
@@ -406,18 +414,8 @@ class WinTAurCase(wt.WinTAurCase):
                                                                          )
                                       )
 
-        mic = obs + 1
-        obs_pos = observer['pos']
-
-        # # Load the noise file.
+        # Load the noise file.
         h2_noise: pd.DataFrame = h2.read_psd(self.project_path, self['hawc2_noise']['fname'], mic, start_at='hawc2', )
-
-        if mu2 in (0, 1):
-            turb = mu2
-        else:
-            l0: float = min(abs(obs_pos[2]), 9.)
-            l0: float = max(l0, 1.)
-            turb: tuple[float, float] = (l0, mu2)
 
         for mechanism in mechanisms:
             print(f'\t - Auralising {mechanism} noise')
@@ -442,8 +440,6 @@ class WinTAurCase(wt.WinTAurCase):
 
                 if mode == 'distribute':
                     for ti, t in enumerate(t_idx):
-                        if ti % 10 == 0:
-                            print(f'\t\t{round(t, 3)} s')
                         pn0_p0 = source_intensity_scaling(r,
                                                           operational_data.loc[t, 'Omega'],
                                                           operational_data.loc[t, 'WSP gl. coo.,Vy'],
@@ -465,6 +461,9 @@ class WinTAurCase(wt.WinTAurCase):
                                                            )
 
                         propagation_correction.iloc[1:, ti] = np.sqrt(p_p0 / ps_p0)
+
+                        if ti and t % 5. == 0:
+                            print(f'\t\t[Blade {blade}] {round(t - t_idx[0], 3)} s')
 
                 elif mode == 'point':
                     src_pos = (source_pos.loc[t_idx, (blade, 'x')].values.flatten(),
@@ -493,17 +492,13 @@ class WinTAurCase(wt.WinTAurCase):
             sig_final = sig_final - np.mean(sig_final)
 
             # Set the full wav path for this case, and write to a wav file.
-            if self['mode'] == 'normal':
+            if self['mode'] == 'normal' or matrix_ref:
                 wav_path = f'{self.wav_path}/{self.case_name}_mic{mic}_{mechanism}.wav'.replace('_Total', '')
                 # Store as 32-bit file in normal mode.
                 WavFile.from_one_channel(wav_path, sig_final, self['reconstruction']['fs']).write(overwrite=True)
 
             elif self['mode'] == 'matrix':
-                if matrix_ref:
-                    wav_path = f'{self.wav_path}/{self.case_name}_mic{mic}_{mechanism}.wav'.replace('_Total', '')
-                else:
-                    wav_path = f'{self.wav_path}/{self.case_name}/{label}_{variation.name}_mic{mic}.wav'
-
+                wav_path = f'{self.wav_path}/{self.case_name}/mic{mic}_{label}.wav'
                 wav = WavFile.from_one_channel(wav_path, sig_final, self['reconstruction']['fs'])
                 # Store as 16-bit file in matrix mode to save storage.
                 wav.write(overwrite=True, pcm='s16')
@@ -525,7 +520,7 @@ class WinTAurCase(wt.WinTAurCase):
         if self['mode'] == 'normal':
             for obs, observer in self['observers'].items():
                 obs = int(obs)
-                print(f'\tAuralising noise for observer position {obs + 1}.')
+                print(f'\tAuralising noise at observer position {obs + 1}.')
                 self.run_obs(obs, observer)
                 print()
 
@@ -533,20 +528,19 @@ class WinTAurCase(wt.WinTAurCase):
             if not os.path.exists(f'{self.wav_path}/{self.case_name}'):
                 os.mkdir(f'{self.wav_path}/{self.case_name}')
 
-            labels, observers, variations = self.load_matrix()
+            matrix, observers = self.load_matrix()
 
             for obs, observer in self['observers'].items():
                 obs = int(obs)
-                print(f'\tAuralising noise for observer position {obs + 1}.')
+                print(f'\tAuralising noise at observer position {obs + 1}.')
                 self.run_obs(obs, observer, matrix_ref=True)
 
-                print(f'\tAuralising matrix variations for observer position {obs + 1}.')
-                for label in labels:
+            for label in matrix.index:
+                print(f'\tAuralising matrix variation {label}.')
+                for obs, observer in self['observers'].items():
+                    print(f'\t > Observer position {obs + 1}.')
                     if str(obs + 1) in observers[label] or observers[label][0] == 'nan':
-
-                        for idx in variations[label].index:
-                            print(f'\t> {label}: {variations[label].loc[idx].name}')
-                            self.run_obs(obs, observer, False, label, variations[label].loc[idx])
+                        self.run_obs(obs, observer, False, label, matrix.loc[label])
 
                 print()
 
@@ -560,7 +554,10 @@ class WinTAurProject(wt.WinTAurProject):
         n_cases = len(self.case_names)
         print(f"Found {n_cases} {'case' if n_cases == 1 else 'cases'} in the project:")
         print(*[f'\t{ci}. {case}\n' for ci, case in enumerate(self.case_names)])
-        run_all = input(f"Which case(s) do you want to run (enter the number(s), or 'all'): ").lower()
+
+        run_all = input(f"Which case(s) do you want to run? "
+                        f"Enter the number(s) separated by spaces, or 'all': "
+                        ).lower()
 
         cases = self.cases if run_all == 'all' else [self.cases[int(run_nr)] for run_nr in run_all.split(' ')]
 
@@ -573,12 +570,12 @@ def main():
     """
     Main function to call from the run script.
     """
-    project = input(f'Enter project path here: ')
-    project = WinTAurProject(project)
-    project.run()
+    # project = input(f'Enter project path here: ')
+    # project = WinTAurProject(project)
+    # project.run()
 
-    # # Temporary overwrite for testing purposes.
-    # case_name = 'aeronoise_test'
-    # print(f"Running case: {case_name}")
-    # case = WinTAurCase('nrel_test', case_name)
-    # case.run()
+    # Temporary overwrite for testing purposes.
+    case_name = 'aeronoise'
+    print(f"Running case: {case_name}")
+    case = WinTAurCase('nrel_test', case_name)
+    case.run()
