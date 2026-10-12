@@ -61,6 +61,7 @@ class WinTAurCase(ConfigObj):
             # From scratch.
             super().__init__(configspec=configspec, create_empty=True)
             self.filename = self.case_path
+            self['mode'] = 'normal'
         else:
             # Read existing. (will start new one when it does not exist yet).
             super().__init__(self.case_path, configspec=configspec)
@@ -116,18 +117,12 @@ class WinTAurCase(ConfigObj):
         for warn_msg in extra_warn:
             warnings.warn(warn_msg, category=UserWarning, stacklevel=2)
 
-    param_variations = {'turb': ['1', 'weak', 'medium', 'strong'],
-                        'grnd': ['snow', 'forest', 'grass', 'dirt_roadside', 'dirt', 'asphalt', 'concrete', 'perfect', 'absorb'],
-                        'mode': ['point', 'distribute', 'constant'],
-                        'mech': ['Total', 'TI', 'TE', 'ST', ]
-                        }
-
     def generate_matrix(self,
                         labels: list[str],
                         turb: Literal['weak', 'medium', 'strong'] | Literal[0, 1] | list[Literal['weak', 'medium', 'strong'] | Literal[0, 1]] = 1,
                         grnd: Literal['snow', 'forest', 'grass', 'dirt_roadside', 'dirt', 'asphalt', 'concrete', 'perfect', 'absorb'] | list[Literal['snow', 'forest', 'grass', 'dirt_roadside', 'dirt', 'asphalt', 'concrete', 'perfect', 'absorb']] = 'grass',
                         mode: Literal['point', 'distribute', 'constant'] | list[Literal['point', 'distribute', 'constant']] = 'distribute',
-                        n_sources: float | list[float] | None = None,
+                        n_sources: int | list[int] = 31,
                         observers: list[int] | list[list[int]] | None = None,
                         mech: Literal['Total', 'TI', 'TE', 'ST', 'TP'] | list[Literal['Total', 'TI', 'TE', 'ST', 'TP']] = 'Total',
                         ):
@@ -160,21 +155,15 @@ class WinTAurCase(ConfigObj):
 
         try:
             matrix = pd.DataFrame(params, index=labels)
+            matrix.to_csv(f'{self.project_path}/{self.case_name}_matrix.csv')
+
+            return matrix
 
         except ValueError:
             for pname, param in params.items():
                 if isinstance(param, list):
                     if pname != 'observers' and len(param) != len(labels):
-                        raise ValueError(f'Length of parameter list {pname} does not match length of label list.')
-
-        for label in labels:
-            _, counts = np.unique(matrix.loc[label, ['turb', 'grnd', 'mode', 'mech']], return_counts=True)
-            if np.any(counts > 1):
-                raise ValueError(f'The case with label {label}, contains two parameters set to all. This is currently unsupported!'
-                                 )
-
-        matrix.to_csv(f'{self.project_path}/{self.case_name}_matrix.csv')
-        return matrix
+                        raise ValueError(f'Length of parameter list `{pname}` does not match length of label list.')
 
     def load_matrix(self) -> tuple[pd.DataFrame, dict[str, list]]:
         """
@@ -222,6 +211,10 @@ class WinTAurProject:
                 if new.lower() in ('yes', 'y', 'true', '1'):
                     shutil.rmtree(self.project_path)
                     os.mkdir(self.project_path)
+
+                else:
+                    print(f'Aborted creation of project with path `{self.project_path}`')
+                    return
 
             self.case_names = []
             self.cases = []
