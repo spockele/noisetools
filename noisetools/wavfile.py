@@ -75,6 +75,7 @@ class WavFile:
                  wav: np.ndarray | None = None,
                  fs: int | None = None,
                  pcm: Literal['s32', 's24', 's16', 'u8'] = 's32',
+                 internal: bool = False,
                  ) -> None:
         self.filename = filename if filename.endswith('.wav') else filename + '.wav'
 
@@ -98,7 +99,9 @@ class WavFile:
 
             # Warn the user if a wav file with the given name already exists.
             if os.path.isfile(self.filename):
-                warnings.warn(f'WAV file with name {self.filename} already exists. Created WavFile instance based on given wav array.')
+                warnings.warn(f'WAV file with name {self.filename} already exists.',
+                              stacklevel=3 if internal else 2,
+                              )
 
             self.fs = fs
 
@@ -190,10 +193,9 @@ class WavFile:
 
     @property
     def duration_string(self):
-        duration = self.duration
-        mm = str(int(duration / 60)).zfill(2)
-        ss = str(int(duration % 60)).zfill(2)
-        ms = str(int((duration % 60) % 1 * 1e3)).zfill(3)
+        mm = str(int(self.duration / 60)).zfill(2)
+        ss = str(int(self.duration % 60)).zfill(2)
+        ms = str(int((self.duration % 60) % 1 * 1e3)).zfill(3)
 
         return f'{mm}:{ss}:{ms}'
 
@@ -293,7 +295,7 @@ class WavFile:
             raise ValueError('Left and right signal arrays must have the same size.')
 
         wav = np.concatenate([left_array.reshape((-1, 1)), right_array.reshape((-1, 1))], axis=1)
-        return cls(filename, wav=wav, fs=fs)
+        return cls(filename, wav=wav, fs=fs, internal=True)
 
     @classmethod
     def from_one_channel(cls,
@@ -321,7 +323,7 @@ class WavFile:
         if sig_array.ndim != 1:
             raise ValueError('Signal array must be 1D.')
 
-        return cls(filename, wav=sig_array.reshape((-1, 1)), fs=fs)
+        return cls(filename, wav=sig_array.reshape((-1, 1)), fs=fs, internal=True)
 
     @staticmethod
     @warnings.deprecated('Static method WavFile.seconds_to_mmssms is deprecated.')
