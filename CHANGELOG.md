@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - ```from_one_channel()``` function to create a new WavFile instance from a mono signal array, similar to ```from_two_channel()```.
   - ```left```, ```right``` and ```sig``` properties have been added for external access to the signal content.
   - ```__truediv__``` and ```__rtruediv__``` operators have been added.
+  - ```pcm``` parameter is added to ```write()``` and ```export()``` to allow writing wav files in different pcm formats.
+  - Property ```stereo``` introduced as the inverse of ```WavFile.mono```.
 
 
 - ```sound_levels``` module:
@@ -42,6 +44,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - ```left```, ```right``` and ```sig``` properties have been added for external access to the signal content.
     - Parameter ```wav``` of the class can now only be a 2D numpy array. Creation of a ```WavFile``` instance with 1D arrays should be done with ```from_two_channel()``` and ```from_one_channel```.
     - Parameter ```filename``` of the ```write()``` function no longer overwrites the attribute ```self.filename```.
+  - Converted attributes ```size```, ```duration```, ```duration_string```, and ```mono``` into property functions to allow dynamic behaviour.
+  - Addition no longer supported for WavFile instances with differing sampling frequencies.
 
 
 - ```hawc2``` module:
@@ -80,6 +84,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ```sound_levels``` module:
   - The time delta of ```t_out()``` mismatched the parameter ```delta_t``` by one sample step. This has been rectified.
   
+
+- ```WavFile``` class:
+  - Fixed behaviour of ```__add__``` related to the change away from in-place function behaviour.
+  - Fixed case in ```__add__``` where ```self``` is mono and ```other``` is stereo.
+
 
 [//]: # (### Security)
 
