@@ -65,25 +65,6 @@ IMPORTANT: to use pySQAT, and the required [matlabengine](https://pypi.org/proje
 The authors recommend manually installing the matlabengine version compatible with your MATLAB and Python versions. See the [PyPI: matlabengine version history](https://pypi.org/project/matlabengine/#history) for more information about compatibility of the releases.
 
 
-## Data Acquisition scripts
-Two Python scripts for data acquisition using a NI cDAQ-9171 with NI 9234 module. Recording to different file format(s) is work in progress. Recording to CSV is very storage-intensive!!
-
-A pip _requirements_ file is included in the directory with these scripts.
-
-
-- ***francois.py***
-
-    Script with two-channel recording to WAV and CSV format. Specifically designed for use with a Head- And Torso Simulator.
-    Named after the HATS of the Operations and Environment section, François.
-    
-    IMPORTANT: this script requires the noisetools package.
-
-
-- ***4-channel.py***
-
-    Script with (up to) 4 channel recording to CSV format. This script can be modified to record using any configuration of a [NI DAQmx](https://nidaqmx-python.readthedocs.io/en/stable/) compatible device.
-
-
 ## Copyright Notices
 
 Copyright 2026 Josephine Pockelé
