@@ -65,8 +65,6 @@ class WinTAurCase(wt.WinTAurCase):
         htc_path: str = os.path.join(model_path, self['hawc2_noise']['base_htc'])
         htc_outpath = os.path.join(model_path, 'htc', f'{self['hawc2_noise']['fname']}.htc')
 
-
-
         # If the noise store file already exist, ask if the aero-elastic simulation should be run again.
         if os.path.exists(os.path.join(model_path, 'res', f'{self['hawc2_noise']['fname']}_noise_store.dat')):
             print(f'\tHAWC2 noise_store already exist for this case!')
@@ -216,9 +214,9 @@ class WinTAurCase(wt.WinTAurCase):
         # Initialise a mapping of the microphone number to the name given in the input file.
         mapping = pd.DataFrame(index=pd.Index([], name='mic'), columns=['name', 'x', 'y', 'z'])
         # Add the noise observation points to the htc file.
-        for num, observer in enumerate(self['observers']):
-            htc.aero.aero_noise.add_line('xyz_observer', observer['pos'], comments='')
-            mapping.loc[num + 1, :] = [observer['name'], *observer['pos']]
+        for obs in sorted(self['observers'].keys()):
+            htc.aero.aero_noise.add_line('xyz_observer', self['observers'][obs]['pos'], comments='')
+            mapping.loc[obs, :] = [self['observers'][obs]['name'], *self['observers'][obs]['pos']]
 
         # Save the microphone name mapping to the microphones folder.
         if not os.path.isdir(f'{self.project_path}/microphones'):
@@ -310,19 +308,19 @@ class WinTAurCase(wt.WinTAurCase):
         return blade_stations
 
     def run_obs(self,
-                obs: int,
-                observer: dict[str, str | list[float]],
+                obs: str,
+                obs_pos: tuple[float, float, float],
                 matrix_ref: bool = False,
                 label: str | None = None,
                 variation: pd.Series | None = None,
                 ):
         """
-        Run this auralisation case.
+        Run an auralisation case at a specified observer location.
+
+        Parameters
+        ----------
+
         """
-
-        mic = obs + 1
-        obs_pos = observer['pos']
-
         if (variation is not None) and (label is None):
             raise ValueError('Parameter label should be defined when parameter variation is defined.')
 
@@ -334,7 +332,7 @@ class WinTAurCase(wt.WinTAurCase):
                                          {'weak': 1e-6, 'medium': 1e-5, 'strong': 1e-4}[turb]
                                          )
 
-        elif turb in (0, 1):
+        elif turb in (0, 1, '0', '1'):
             turb: Literal[0, 1] = int(turb)
 
         # Set the atmospheric parameters for the atmospheric absorption model.
@@ -415,7 +413,9 @@ class WinTAurCase(wt.WinTAurCase):
                                       )
 
         # Load the noise file.
-        h2_noise: pd.DataFrame = h2.read_psd(self.project_path, self['hawc2_noise']['fname'], mic, start_at='hawc2', )
+        h2_noise: pd.DataFrame = h2.read_psd(self.project_path, self['hawc2_noise']['fname'], int(obs),
+                                             start_at='hawc2',
+                                             )
 
         for mechanism in mechanisms:
             print(f'\t - Auralising {mechanism} noise')
@@ -493,12 +493,12 @@ class WinTAurCase(wt.WinTAurCase):
 
             # Set the full wav path for this case, and write to a wav file.
             if self['mode'] == 'normal' or matrix_ref:
-                wav_path = f'{self.wav_path}/{self.case_name}_mic{mic}_{mechanism}.wav'.replace('_Total', '')
+                wav_path = f'{self.wav_path}/{self.case_name}_mic{obs}_{mechanism}.wav'.replace('_Total', '')
                 # Store as 32-bit file in normal mode.
                 WavFile.from_one_channel(wav_path, sig_final, self['reconstruction']['fs']).write(overwrite=True)
 
             elif self['mode'] == 'matrix':
-                wav_path = f'{self.wav_path}/{self.case_name}/mic{mic}_{label}.wav'
+                wav_path = f'{self.wav_path}/{self.case_name}/mic{obs}_{label}.wav'
                 wav = WavFile.from_one_channel(wav_path, sig_final, self['reconstruction']['fs'])
                 # Store as 16-bit file in matrix mode to save storage.
                 wav.write(overwrite=True, pcm='s16')
@@ -516,31 +516,32 @@ class WinTAurCase(wt.WinTAurCase):
         if not os.path.exists(self.wav_path):
             os.mkdir(self.wav_path)
 
+        # Always auralise the case defined in the input file.
+        for obs, observer in self['observers'].items():
+            print(f'\tAuralising noise at observer position {obs}.')
+            self.run_obs(obs, tuple(observer['pos']), matrix_ref=True)
+            print()
 
-        if self['mode'] == 'normal':
-            for obs, observer in self['observers'].items():
-                obs = int(obs)
-                print(f'\tAuralising noise at observer position {obs + 1}.')
-                self.run_obs(obs, observer)
-                print()
-
-        elif self['mode'] == 'matrix':
+        # Run the matrix variations if the case mode is set to 'matrix'.
+        if self['mode'] == 'matrix':
+            # Create a folder for the matrix variation wav files.
             if not os.path.exists(f'{self.wav_path}/{self.case_name}'):
                 os.mkdir(f'{self.wav_path}/{self.case_name}')
 
+            # Load the variation matrix.
             matrix, observers = self.load_matrix()
 
-            for obs, observer in self['observers'].items():
-                obs = int(obs)
-                print(f'\tAuralising noise at observer position {obs + 1}.')
-                self.run_obs(obs, observer, matrix_ref=True)
-
+            # Loop over the labels of the matrix variations.
             for label in matrix.index:
-                print(f'\tAuralising matrix variation {label}.')
+                print(f'\tAuralising matrix variation `{label}`.')
+
+                # Auralise this matrix variation for all observer positions that are listed in the matrix entry.
                 for obs, observer in self['observers'].items():
-                    print(f'\t > Observer position {obs + 1}.')
-                    if str(obs + 1) in observers[label] or observers[label][0] == 'nan':
-                        self.run_obs(obs, observer, False, label, matrix.loc[label])
+                    print(f'\t> Observer position {obs}.')
+                    if obs in observers[label] or observers[label][0] == 'nan':
+                        self.run_obs(obs, tuple(observer['pos']), False, label, matrix.loc[label])
+                    else:
+                        print(f'\t - Skipped.')
 
                 print()
 
@@ -550,7 +551,6 @@ class WinTAurProject(wt.WinTAurProject):
         """
         Run all WinTAur cases in a WinTAurProject.
         """
-        self.cases = [WinTAurCase(self.project_path, case) for case in self.case_names]
         n_cases = len(self.case_names)
         print(f"Found {n_cases} {'case' if n_cases == 1 else 'cases'} in the project:")
         print(*[f'\t{ci}. {case}\n' for ci, case in enumerate(self.case_names)])
@@ -558,12 +558,11 @@ class WinTAurProject(wt.WinTAurProject):
         run_all = input(f"Which case(s) do you want to run? "
                         f"Enter the number(s) separated by spaces, or 'all': "
                         ).lower()
-
-        cases = self.cases if run_all == 'all' else [self.cases[int(run_nr)] for run_nr in run_all.split(' ')]
+        cases = self.case_names if run_all == 'all' else [self.case_names[int(run_nr)] for run_nr in run_all.split(' ')]
 
         for case in cases:
-            print(f'Running case: {case.case_name}')
-            case.run()
+            print(f'Running case: {case}')
+            WinTAurCase(self.project_path, case).run()
 
 
 def main():
