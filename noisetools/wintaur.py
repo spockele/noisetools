@@ -71,6 +71,7 @@ class WinTAurCase(ConfigObj):
         return f"<WinTAurCase: '{self.case_name}' in project '{self.project_path}'>"
 
     def validate_case(self,
+                      new: bool = False,
                       ) -> None:
         """
         Function to do the validation of a new WinTAur case.
@@ -80,9 +81,9 @@ class WinTAurCase(ConfigObj):
 
         self['hawc2_noise']['fname'] = self['hawc2_noise']['fname'] if self['hawc2_noise']['fname'] else self.case_name
 
+        h2_noise_path = h2.noise_fname(self.project_path, self['hawc2_noise']['fname'], 1)
         # Check for HAWC2 output files.
-        if (not os.path.exists(h2.noise_fname(self.project_path, self['hawc2_noise']['fname'], 1))
-                and not self['hawc2_noise']['run']):
+        if not os.path.exists(h2_noise_path) and not self['hawc2_noise']['run'] and not new:
             raise FileNotFoundError(f"{self.case_name}, Section hawc2_noise, entry 'run': "
                                     f"No HAWC2 noise output found for this case. Set hawc2_noise.run to True.")
 
@@ -107,7 +108,7 @@ class WinTAurCase(ConfigObj):
         extra_values = get_extra_values(self, )
         # Loop over these extra entries.
         for section, key in extra_values:
-            extra_warn.append(f"Section {list(section)}, entry '{key}': this entry is not used by WinTAur.")
+            extra_warn.append(f"Section {list(section)}, entry '{key}': this entry is not used by WinTAur.",)
 
         # First raise a VdtMissingValue in case no observers are defined.
         if not self['observers']:
@@ -433,30 +434,29 @@ class WinTAurProject:
         new_case['conditions']['turb'] = turb
         new_case['conditions']['grnd'] = grnd
 
-        # Add the HAWC2 parameters, if hawc2_noise.run = True.
-        if run:
-            new_case['hawc2_noise'] = {}
-            new_case['hawc2_noise']['run'] = run
-            new_case['hawc2_noise']['fname'] = fname
-            new_case['hawc2_noise']['base_htc'] = base_htc
-            new_case['hawc2_noise']['rm_spl_files'] = rm_spl_files
+        # Add the HAWC2 parameters.
+        new_case['hawc2_noise'] = {}
+        new_case['hawc2_noise']['run'] = run
+        new_case['hawc2_noise']['fname'] = fname
+        new_case['hawc2_noise']['base_htc'] = base_htc
+        new_case['hawc2_noise']['rm_spl_files'] = rm_spl_files
 
-            new_case['hawc2_noise']['time'] = time
-            new_case['hawc2_noise']['simulation_dt'] = simulation_dt
-            new_case['hawc2_noise']['noise_dt'] = noise_dt
+        new_case['hawc2_noise']['time'] = time
+        new_case['hawc2_noise']['simulation_dt'] = simulation_dt
+        new_case['hawc2_noise']['noise_dt'] = noise_dt
 
-            new_case['hawc2_noise']['hub_height'] = hub_height
-            new_case['hawc2_noise']['ws'] = ws
-            new_case['hawc2_noise']['shear'] = shear
-            new_case['hawc2_noise']['wdir'] = wdir
-            new_case['hawc2_noise']['ti'] = ti
-            new_case['hawc2_noise']['z0'] = z0
+        new_case['hawc2_noise']['hub_height'] = hub_height
+        new_case['hawc2_noise']['ws'] = ws
+        new_case['hawc2_noise']['shear'] = shear
+        new_case['hawc2_noise']['wdir'] = wdir
+        new_case['hawc2_noise']['ti'] = ti
+        new_case['hawc2_noise']['z0'] = z0
 
-            new_case['hawc2_noise']['bldata'] = bldata
-            new_case['hawc2_noise']['ae_filename'] = ae_filename
-            new_case['hawc2_noise']['ae_set'] = ae_set
-            new_case['hawc2_noise']['aerosections'] = aerosections
-            new_case['hawc2_noise']['aero_distribution'] = aero_distribution
+        new_case['hawc2_noise']['bldata'] = bldata
+        new_case['hawc2_noise']['ae_filename'] = ae_filename
+        new_case['hawc2_noise']['ae_set'] = ae_set
+        new_case['hawc2_noise']['aerosections'] = aerosections
+        new_case['hawc2_noise']['aero_distribution'] = aero_distribution
 
         # Add the propagation parameters.
         new_case['propagation'] = {}
@@ -483,7 +483,7 @@ class WinTAurProject:
         new_case['reconstruction']['overlap'] = overlap
 
         # Validate the case file. This will throw errors for invalid entries.
-        new_case.validate_case()
+        new_case.validate_case(new=True)
         # Write the case file to disk.
         new_case.write()
 
