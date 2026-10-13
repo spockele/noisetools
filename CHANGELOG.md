@@ -79,7 +79,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - The function name ```extract_hawc2_noise``` is changed to ```extract_psd```.
 
 
-[//]: # (### Removed)
+### Removed
+- ```data_acquisition``` scripts have been removed.
+
 
 ### Fixed
 
