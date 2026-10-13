@@ -570,12 +570,12 @@ def main():
     """
     Main function to call from the run script.
     """
-    # project = input(f'Enter project path here: ')
-    # project = WinTAurProject(project)
-    # project.run()
+    project = input(f'Enter project path here: ')
+    project = WinTAurProject(project)
+    project.run()
 
-    # Temporary overwrite for testing purposes.
-    case_name = 'aeronoise'
-    print(f"Running case: {case_name}")
-    case = WinTAurCase('nrel_test', case_name)
-    case.run()
+    # # Temporary overwrite for testing purposes.
+    # case_name = 'aeronoise'
+    # print(f"Running case: {case_name}")
+    # case = WinTAurCase('nrel_test', case_name)
+    # case.run()
