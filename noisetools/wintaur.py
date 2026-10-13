@@ -84,7 +84,7 @@ class WinTAurCase(ConfigObj):
         h2_noise_path = h2.noise_fname(self.project_path, self['hawc2_noise']['fname'], 1)
         # Check for HAWC2 output files.
         if not os.path.exists(h2_noise_path) and not self['hawc2_noise']['run'] and not new:
-            raise FileNotFoundError(f"{self.case_name}, Section hawc2_noise, entry 'run': "
+            raise FileNotFoundError(f"Case {self.case_name}, Section hawc2_noise, entry 'run': "
                                     f"No HAWC2 noise output found for this case. Set hawc2_noise.run to True.")
 
         # Go over the errors in the validation.
@@ -92,7 +92,7 @@ class WinTAurCase(ConfigObj):
             # If there is an actual Exception, change the message and raise it.
             if issubclass(type(error), Exception):
                 msg = error.args[0]
-                msg = f"{self.case_name}, Section {section}, entry '{key}': " + msg
+                msg = f"Case {self.case_name}, Section {section}, entry '{key}': " + msg
                 error.args = (msg,)
                 raise error
 
@@ -100,7 +100,7 @@ class WinTAurCase(ConfigObj):
             # Extra check for the hawc2_noise section, as this may not be required if hawc2_noise.run == False.
             elif isinstance(error, bool) and not (section[0] == 'hawc2_noise' and not self['hawc2_noise']['run']):
                 if not error:
-                    raise VdtMissingValue(f"{self.case_name}, Section {section}, entry '{key}': no value provided.")
+                    raise VdtMissingValue(f"Case {self.case_name}, Section {section}, entry '{key}': no value provided.")
 
         # Initialise collection of warnings for extra values.
         extra_warn = []
@@ -108,11 +108,11 @@ class WinTAurCase(ConfigObj):
         extra_values = get_extra_values(self, )
         # Loop over these extra entries.
         for section, key in extra_values:
-            extra_warn.append(f"Section {list(section)}, entry '{key}': this entry is not used by WinTAur.",)
+            extra_warn.append(f"Case {self.case_name}, Section {list(section)}, entry '{key}': this entry is not used by WinTAur.",)
 
-        # First raise a VdtMissingValue in case no observers are defined.
+        # Raise a VdtMissingValue in case no observers are defined.
         if not self['observers']:
-            raise VdtMissingValue(f"{self.case_path}: Section ['observers']: no observers defined.")
+            raise VdtMissingValue(f"Case {self.case_name}, {self.case_path}: Section ['observers']: no observers defined.")
 
         # Only after that, warn the user of extra entries in the case file.
         for warn_msg in extra_warn:
@@ -218,7 +218,6 @@ class WinTAurProject:
                     return
 
             self.case_names = []
-            self.cases = []
 
         elif not os.path.exists(self.project_path):
             raise FileNotFoundError(f'Project path {self.project_path} does not exist.')
@@ -226,7 +225,6 @@ class WinTAurProject:
         else:
             self.case_names = [case.replace('.aurlite', '') for case in os.listdir(self.project_path)
                                if case.endswith('.aurlite')]
-            self.cases = [WinTAurCase(self.project_path, case) for case in self.case_names]
 
         required_dirs = ['htc', 'log', 'res', 'turb', ]
         for required_dir in required_dirs:
@@ -237,6 +235,8 @@ class WinTAurProject:
                  case_name: str,
                  rotor_diameter: float,
                  hub_diameter: float,
+
+                 observers: tuple[tuple[str, float, float, float]],
 
                  temp: float = 15.,
                  pres: float = 101325.,
@@ -273,8 +273,6 @@ class WinTAurProject:
                  source_rr: float= 0.85,
                  n_sources: int = 31,
 
-                 observers: tuple[tuple[str, float, float, float]] | None = None,
-
                  seed: int = 123456,
                  mech: Literal['Total', 'TI', 'TE', 'ST', 'TP', 'All'] = 'Total',
                  fs: int = 48000,
@@ -287,12 +285,17 @@ class WinTAurProject:
         ----------
         case_name: str | os.PathLike
             Name of the case file as a path relative to the project folder. Without the .aurlite file extension.
+
         rotor_diameter: float
             Rotor diameter of the wind turbine used to calculate the propagation effects. Always required to enable
             compatibility between multiple auralisations from the same HAWC2 results!
         hub_diameter: float
             Rotor hub diameter of the wind turbine used to calculate the propagation effects. Always required to enable
             compatibility between multiple auralisations from the same HAWC2 results!
+
+        observers: tuple[tuple[str | float]]
+            List of observation points in the HAWC2 global coordinate system.
+            Each point is a list containing: [name string, x, y, z].
 
         [conditions] Parameters
 
@@ -391,13 +394,6 @@ class WinTAurProject:
         n_sources: int, optional (default = 31)
             Number of point sources used when ``mode='distribute'``.
 
-        [observers] parameters
-
-        observers: tuple[tuple[str | float]], optional (default = None)
-            List of observation points in the HAWC2 global coordinate system.
-            Each point is a list containing: [name string, x, y, z].
-            Required parameter when ``[hawc2_noise] run=True``.
-
         [reconstruction] parameters
 
         seed: int, optional (default = 123456)
@@ -467,13 +463,12 @@ class WinTAurProject:
         new_case['propagation']['source_rr'] = source_rr
         new_case['propagation']['n_sources'] = n_sources
 
-        # Add the observer locations if they are defined.
-        if observers is not None:
-            new_case['observers'] = {}
-            for obs, observer in enumerate(observers):
-                new_case['observers'][str(obs)] = {}
-                new_case['observers'][str(obs)]['name'] = observer[0]
-                new_case['observers'][str(obs)]['pos'] = observer[1:4]
+        # Add the observer locations.
+        new_case['observers'] = {}
+        for obs, observer in enumerate(observers):
+            new_case['observers'][str(obs + 1)] = {}
+            new_case['observers'][str(obs + 1)]['name'] = observer[0]
+            new_case['observers'][str(obs + 1)]['pos'] = observer[1:4]
 
         # Add the reconstruction parameters.
         new_case['reconstruction'] = {}
