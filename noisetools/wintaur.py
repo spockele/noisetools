@@ -484,6 +484,5 @@ class WinTAurProject:
 
         # Add the case to the project level lists.
         self.case_names.append(case_name)
-        self.cases.append(new_case)
 
         return new_case
