@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - ```[hawc2_noise] ae_set```: parameter to define the blade set in the aerodynamic layout file that HAWC2 should use.
   - Cases are not validated any longer when loading a project instance.
   - ```observers``` is now a required parameter in ```WinTAurProject.new_case()```.
+  - ```load_case``` function to ```WinTAurProject``` as a convenience function to load cases.
 
 
 - ```WavFile``` class:

@@ -214,7 +214,7 @@ class WinTAurProject:
                     os.mkdir(self.project_path)
 
                 else:
-                    print(f'Aborted creation of project with path `{self.project_path}`')
+                    print(f'Aborted creation of new project with path `{self.project_path}`')
                     return
 
             self.case_names = []
@@ -230,6 +230,24 @@ class WinTAurProject:
         for required_dir in required_dirs:
             if not os.path.isdir(os.path.join(self.project_path, required_dir)):
                 os.mkdir(os.path.join(self.project_path, required_dir))
+
+    def load_case(self,
+                  case_name: str
+                  ) -> WinTAurCase:
+        """
+        Load a WinTAur case from this project using the case name.
+
+        Parameters
+        ----------
+        case_name: str | os.PathLike
+            Name of the case file as a path relative to the project folder. Without the .aurlite file extension.
+
+        Returns
+        -------
+        The case connected to the given case name.
+
+        """
+        return WinTAurCase(self.project_path, case_name)
 
     def new_case(self,
                  case_name: str,
