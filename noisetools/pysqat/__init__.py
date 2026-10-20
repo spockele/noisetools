@@ -25,19 +25,25 @@ import scipy.interpolate as spint
 from typing import Literal
 import pandas as pd
 import numpy as np
+import warnings
 import errno
 import os
+
+warnings.warn('The `pysqat` sub-package of noisetools is deprecated, and this code will not be maintained after noisetools v0.2.1.',
+              DeprecationWarning, stacklevel=2
+              )
 
 try:
     import matlab.engine as mateng
 except ImportError as e:
-    raise ImportError('A problem is found while importing matlabengine. '
-                      'Make sure you install noisetools[pysqat], to be able to use the PySQAT package.')
+    raise ImportError('A problem occured while importing matlabengine. '
+                      'Make sure matlabengine is installed correctly to use the PySQAT package.')
 
 
-SQAT_PATH = os.path.join(os.path.dirname(__file__), 'SQAT-1.3')
+SQAT_PATH = os.path.join(os.path.dirname(__file__), 'SQAT')
 
 
+@warnings.deprecated('PySQAT is deprecated, and will not be maintained after v0.2.1 of noisetools.')
 class PySQAT:
     """
     Translation layer class to run SQAT functions through Python.
@@ -608,6 +614,7 @@ class PySQAT:
                     print('\t -> Skipped')
 
 
+@warnings.deprecated('The `pysqat` sub-package of noisetools is deprecated, and this code will not be maintained after noisetools v0.2.1.')
 def loudness_to_loudnesslevel(loudness: np.ndarray):
     """
     Convert Loudness in sone to the Loudness Level in phon.

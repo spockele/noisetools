@@ -6,7 +6,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
-## [v0.2.1.dev2] - UNRELEASED
+## [v0.2.1] - UNRELEASED
+
+[//]: # (### Added)
+
+
+### Changed
+- ```pysqat``` sub-package:
+  - SQAT has been updated to version 2.0. Only the elements required to run with ```PySQAT``` are kept in this repository.
+
+
+### Deprecated
+- ```pysqat``` sub-package will no longer be maintained, as the author of this toolbox has switched to using the GUI version of the official toolbox.
+  - The included version of SQAT will not be updated beyond version 2.0 (unless for a critical fix in the official toolbox).
+
+
+[//]: # (### Removed)
+
+
+[//]: # (### Fixed)
+
+
+[//]: # (### Security)
+
+
+
+## [v0.2.1.dev2] - 20 October 2026
 
 ### Added
 - ```wintaur``` module: new parameters in the configspec:
@@ -92,9 +117,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ```WavFile``` class:
   - Fixed behaviour of ```__add__``` related to the change away from in-place function behaviour.
   - Fixed case in ```__add__``` where ```self``` is mono and ```other``` is stereo.
-
-
-[//]: # (### Security)
 
 
 ## [v0.2.1.dev1] - 4 August 2026
