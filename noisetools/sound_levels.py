@@ -582,18 +582,22 @@ def amplitude_modulation(signal: list | np.ndarray,
                         f'Expected str or tuple[float, float], got {type(freq_range)}.')
 
     # 0) Calculate the 1/3 octave band spectrogram with timestep 100ms.
-    oct_spectrogram = octave_spectrogram(signal, fs, weighting, .1, octave)
+    oct_spectrogram = octave_spectrogram(signal, fs, weighting, .1, octave, complete=True, centered=False)
 
     # Define the FFT frequencies of the FFT{SPL(t)}.
     fft_f = np.fft.rfftfreq(100, .1)
+
     # Create empty pandas Series to store the resulting modulation depths.
-    modulation_depth = pd.Series()
+    modulation_depth = pd.Series(None, index=oct_spectrogram.columns[::100])
     modulation_depth.index.name = 'Time (s)'
 
-    ii = 0
-    while ii + 100 <= oct_spectrogram.columns.size:
-        # Gather a 10-second interval from the full signal spectrogram.
-        oct_spectrogram_select = oct_spectrogram.iloc[:, ii:ii+100]
+    for ti, t_select in enumerate(modulation_depth.index):
+        if t_select + 10. >= oct_spectrogram.columns[-1]:
+            modulation_depth = modulation_depth.drop(t_select)
+            break
+
+        # Gather the 10-second interval from the full signal spectrogram.
+        oct_spectrogram_select = oct_spectrogram.loc[:, t_select:t_select + 10.]
         # Sum logarithmically over the frequency bands to obtain one SPL(t) signal.
         spl_sig = 20 * np.log10(np.sum(10 ** (oct_spectrogram_select.to_numpy() / 20), axis=0))
         spl_t = oct_spectrogram_select.columns.copy()
@@ -609,18 +613,18 @@ def amplitude_modulation(signal: list | np.ndarray,
         spl_spectrum = np.abs(spl_fft) / (100**2)
 
         # 4) Step 1: Find peak frequencies of SPL(f).
-        spl_peak_idx, _ = spsig.find_peaks(spl_spectrum, threshold=np.std(spl_spectrum))
+        spl_peak_idx, _ = spsig.find_peaks(spl_spectrum)  #, threshold=np.std(spl_spectrum))
 
         if verbose:
             plt.figure('Amplitude modulation')
-            plt.plot(spl_t, spl_sig_det, color=tableau[ii//100], linewidth=.5)
+            plt.plot(spl_t, spl_sig_det, color=tableau[ti % len(tableau)], linewidth=.5)
 
-            plt.figure(f'Spectrum {ii // 100}')
+            plt.figure(f'Spectrum t = {t_select} s')
             plt.fill_betweenx((0, 1), 1 * expected_bpf[0], 1 * expected_bpf[1], color='k', alpha=.250, zorder=-100)
             plt.fill_betweenx((0, 1), 2 * expected_bpf[0], 2 * expected_bpf[1], color='k', alpha=.125, zorder=-100)
             plt.fill_betweenx((0, 1), 3 * expected_bpf[0], 3 * expected_bpf[1], color='k', alpha=.125, zorder=-100)
-            plt.bar(fft_f, spl_spectrum, color=tableau[ii//100], width=.05, alpha=.25)
-            plt.plot(fft_f[spl_peak_idx], spl_spectrum[spl_peak_idx], '|', color=tableau[ii//100])
+            plt.bar(fft_f, spl_spectrum, color=tableau[ti % len(tableau)], width=.05, alpha=.25)
+            plt.plot(fft_f[spl_peak_idx], spl_spectrum[spl_peak_idx], '|', color=tableau[ti % len(tableau)])
 
         # Already calculate all local maxima for 6).
         spl_local_max = spsig.argrelmax(spl_spectrum)[0]
@@ -642,13 +646,16 @@ def amplitude_modulation(signal: list | np.ndarray,
                 level_side = sum(spl_spectrum[side_idx]) / len(side_idx)
 
                 if verbose:
-                    plt.figure(f'Spectrum {ii // 100}')
-                    plt.plot(fft_f[side_idx], spl_spectrum[side_idx], '_', color=tableau[ii//100])
-                    plt.plot(fft_f[side_idx], len(side_idx) * [level_side, ], color=tableau[ii//100])
+                    plt.figure(f'Spectrum t = {t_select} s')
+                    plt.plot(fft_f[side_idx], spl_spectrum[side_idx], '_', color=tableau[ti % len(tableau)])
+                    plt.plot(fft_f[side_idx], len(side_idx) * [level_side, ], color=tableau[ti % len(tableau)])
+                    plt.plot(fft_f[side_idx], len(side_idx) * [level_peak / 4, ], 'v-',
+                             markersize=4, markeredgecolor='none', linewidth=.5, color=tableau[ti % len(tableau)]
+                             )
 
                 if level_peak / level_side >= 4:
                     if verbose:
-                        print(f'BPF prominent!')
+                        print(f't = {t_select} s: BPF prominent!')
 
                     # 7b) Add the BPF peak to the reconstruction FFT
                     reconstruct_fft[peak_idx - 1:peak_idx + 2] = spl_fft[peak_idx - 1:peak_idx + 2]
@@ -716,38 +723,35 @@ def amplitude_modulation(signal: list | np.ndarray,
 
                 # 5,bis) In case prominence < 4:
                 elif verbose:
-                    print('BPF not prominent...')
+                    print(f't = {t_select} s: BPF not prominent...')
 
         # 4,bis) The BPF is not detected in the expected range.
         if not found_bpf and verbose:
-            print('BPF not found...')
+            print(f't = {t_select} s: BPF not found...')
 
-        # 7d) Inverse FFT of the newly constructed array.
-        spl_reconstruct = np.fft.irfft(reconstruct_fft, )
+        elif found_bpf:
+            # 7d) Inverse FFT of the newly constructed array.
+            spl_reconstruct = np.fft.irfft(reconstruct_fft, )
 
-        # 9) Determine the modulation depth.
-        l5, l95 = np.percentile(spl_reconstruct, [5, 95])
-        modulation_depth.loc[ii // 10] = abs(l95 - l5)
+            # 9) Determine the modulation depth.
+            l5, l95 = np.percentile(spl_reconstruct, [5, 95])
+            modulation_depth.loc[t_select] = abs(l95 - l5)
 
-        # 8) Resulting signal.
-        if verbose:
-            plt.figure(f'Spectrum {ii // 100}')
-            plt.bar(fft_f, np.abs(reconstruct_fft) / (100**2), color=tableau[ii//100], width=.05)
-            plt.figure('Amplitude modulation')
-            plt.plot(spl_t, spl_reconstruct, color=tableau[ii//100])
+            # 8) Resulting signal.
+            if verbose:
+                plt.figure(f'Spectrum t = {t_select} s')
+                plt.bar(fft_f, np.abs(reconstruct_fft) / (100**2), color=tableau[ti % len(tableau)], width=.05)
+                plt.ylim(0, .01)
 
-            plt.plot(spl_t, len(spl_t) * [l5, ], ':', color=tableau[ii // 100])
-            plt.plot(spl_t, len(spl_t) * [l95, ], ':', color=tableau[ii // 100])
-
-        ii += 100
+                plt.figure('Amplitude modulation')
+                plt.plot(spl_t, spl_reconstruct, color=tableau[ti % len(tableau)])
+                plt.plot(spl_t, len(spl_t) * [l5, ], ':', color=tableau[ti % len(tableau)])
+                plt.plot(spl_t, len(spl_t) * [l95, ], ':', color=tableau[ti % len(tableau)])
 
     if verbose:
         plt.figure('Amplitude modulation')
         plt.ylim(-5, 5)
 
-        for ii in range(ii // 100):
-            plt.figure(f'Spectrum {ii}')
-            plt.ylim(0, .01)
         plt.show()
 
     return modulation_depth
