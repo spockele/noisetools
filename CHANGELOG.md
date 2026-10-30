@@ -8,7 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [v0.2.1] - UNRELEASED
 
-[//]: # (### Added)
+### Added
+- ```sound_levels``` module:
+  - Added function ```amplitude_modulation_fukushima``` with the Japanese F-S method to calculate wind turbine noise amplitude modulation.
 
 
 ### Changed
@@ -19,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Deprecated
 - ```pysqat``` sub-package will no longer be maintained, as the author of this toolbox has switched to using the GUI version of the official toolbox.
   - The included version of SQAT will not be updated beyond version 2.0 (unless for a critical fix in the official toolbox).
+
+- ```sound_levels``` module:
+  - Function ```amplitude_modulation``` has been renamed to ```amplitude_modulation_ioa``` to avoid confusion with the F-S method.
 
 
 [//]: # (### Removed)

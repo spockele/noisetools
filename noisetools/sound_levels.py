@@ -30,7 +30,8 @@ tableau = list(TABLEAU_COLORS.keys())
 __all__ = ['p2_time_weighted', 'l_time_weighted',
            'p2eq', 'ospl', 'leq_t', 't_out',
            'octave_spectrum', 'octave_spectrogram',
-           'amplitude_modulation', ]
+           'amplitude_modulation_ioa', 'amplitude_modulation_fukushima'
+           ]
 
 
 def p2_time_weighted(signal: list | np.ndarray,
@@ -85,7 +86,7 @@ def p2_time_weighted(signal: list | np.ndarray,
         b = [1 - alpha, ]
         a = [1, -alpha, ]
 
-        return spsig.lfilter(b, a, sig ** 2, zi=[sig[0] ** 2, ])[0]
+        return spsig.lfilter(b, a, sig ** 2, zi=[0., ])[0]
 
     else:
         tau_rise = 0.035
@@ -530,6 +531,7 @@ def octave_spectrogram(signal: list | np.ndarray,
     return out_spectrogram
 
 
+@warnings.deprecated('The function `amplitude_modulation()` is deprecated and renamed to `amplitude_modulation_ioa()`.')
 def amplitude_modulation(signal: list | np.ndarray,
                          fs: int | float | np.number,
                          expected_bpf: tuple[int | float | np.number, int | float | np.number],
@@ -537,6 +539,15 @@ def amplitude_modulation(signal: list | np.ndarray,
                          freq_range: Literal['low', 'reference', 'high'] | tuple[float, float] = 'reference',
                          verbose: bool = False,
                          ) -> pd.Series:
+    return amplitude_modulation_ioa(signal, fs, expected_bpf, weighting, freq_range, verbose)
+
+def amplitude_modulation_ioa(signal: list | np.ndarray,
+                             fs: int | float | np.number,
+                             expected_bpf: tuple[int | float | np.number, int | float | np.number],
+                             weighting: Literal['A', 'C'] | None = 'A',
+                             freq_range: Literal['low', 'reference', 'high'] | tuple[float, float] = 'reference',
+                             verbose: bool = False,
+                             ) -> pd.Series:
     """
     Implementation of the amplitude modulation algorithm described by Bass et al. [1]_
 
@@ -588,8 +599,10 @@ def amplitude_modulation(signal: list | np.ndarray,
     fft_f = np.fft.rfftfreq(100, .1)
 
     # Create empty pandas Series to store the resulting modulation depths.
-    modulation_depth = pd.Series(None, index=oct_spectrogram.columns[::100])
-    modulation_depth.index.name = 'Time (s)'
+    modulation_depth = pd.Series(None,
+                                 name='AM depth (dB)',
+                                 index=pd.Index(oct_spectrogram.columns[::100], name='Time (s)')
+                                 )
 
     for ti, t_select in enumerate(modulation_depth.index):
         if t_select + 10. >= oct_spectrogram.columns[-1]:
@@ -755,6 +768,49 @@ def amplitude_modulation(signal: list | np.ndarray,
         plt.show()
 
     return modulation_depth
+
+
+def amplitude_modulation_fukushima(signal: list | np.ndarray,
+                                   fs: int | float | np.number,
+                                   weighting: Literal['A', 'C'] | None = 'A',
+                                   ) -> pd.Series:
+    """
+    Calculate the amplitude modulation with the Japanese Fast-Slow method proposed by Fukushima et al. [1]_.
+
+    Parameters
+    ----------
+    signal: array_like
+        1D Array with the digital signal.
+    fs: number
+        The sampling frequency of the digital signal.
+    weighting: str, optional
+        The name of the optional weighting curve to be used. Can be 'A' or 'C'.
+
+    Returns
+    -------
+    A pandas Series with the amplitude modulation in dB, every 10s.
+
+    References
+    ----------
+    .. [1] A. Fukushima, K. Yamamoto, H. Uchida, S. Sueoka, T. Kobayashi, and H. Tachibana, ‘Study on the amplitude
+        modulation of wind turbine noise: Part 1 - Physical investigation’, in INTER-NOISE and NOISE-CON Congress and
+        Conference Proceedings, Institute of Noise Control Engineering, Sep. 2013, pp. 3117-3125(9).
+
+    """
+    # Calculate the difference between the fast and slow time-weighted sound pressure levels.
+    dl_a = l_time_weighted(signal, fs, 'fast', weighting) - l_time_weighted(signal, fs, 'slow', weighting)
+    # Limit the delta time series to multiples of 10s.
+    select = int(10 * fs) * int(dl_a.size / int(10 * fs))
+    # Split up into the 10s intervals.
+    dl_a = dl_a[:select].reshape((-1, int(10 * fs)))
+
+    # Calculate the 95th and 5th percentiles of each 10s interval, and return the differences as pandas Series.
+    return pd.Series(np.percentile(dl_a, 95, axis=1) - np.percentile(dl_a, 5, axis=1),
+                     name='AM depth (dB)',
+                     index=pd.Index(np.linspace(0, dl_a.shape[0] - 1, dl_a.shape[0], dtype=float) * 10.,
+                                    name='Time (s)'
+                                    )
+                     )
 
 
 if __name__ == '__main__':
