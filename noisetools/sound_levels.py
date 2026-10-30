@@ -25,6 +25,7 @@ import warnings
 
 from noisetools.weighting_functions import weigh_signal
 from noisetools.octave_band import OctaveBand
+from numpy.testing import print_coercion_tables
 
 tableau = list(TABLEAU_COLORS.keys())
 __all__ = ['p2_time_weighted', 'l_time_weighted',
@@ -547,6 +548,7 @@ def amplitude_modulation_ioa(signal: list | np.ndarray,
                              weighting: Literal['A', 'C'] | None = 'A',
                              freq_range: Literal['low', 'reference', 'high'] | tuple[float, float] = 'reference',
                              verbose: bool = False,
+                             time_skip: float = 5.,
                              ) -> pd.Series:
     """
     Implementation of the amplitude modulation algorithm described by Bass et al. [1]_
@@ -559,7 +561,7 @@ def amplitude_modulation_ioa(signal: list | np.ndarray,
         The sampling frequency of the digital signal.
     expected_bpf: tuple[number, number]
         Range of frequencies between which the blade-pass frequency of the wind turbine is expected (Hz).
-    weighting: str, optional
+    weighting: str, optional (default = 'A')
         The name of the optional weighting curve to be used. Can be 'A' or 'C'.
     freq_range: str | tuple[float, float], optional (default = 'reference')
         Indication of which frequency range from the IOA report to use (see also section 4.3.1 [1]_):
@@ -567,9 +569,11 @@ def amplitude_modulation_ioa(signal: list | np.ndarray,
             - 'reference': 100 - 400 Hz
             - 'high': 200 - 800 Hz
         An integer can be used to calculate the amplitude modulation in a single octave band.
-    verbose: bool, optional
+    verbose: bool, optional (default = False)
         Turn on print statements about the detection/acceptance of the BPF and harmonics.
         Also turns on plotting of the detrended SPL(t) and filtered SPL(t).
+    time_skip: float, optional (default = 5.0)
+        Number of seconds to skip at the start of the signal. This is included for parity with the fukushima function.
 
     Returns
     -------
@@ -601,7 +605,7 @@ def amplitude_modulation_ioa(signal: list | np.ndarray,
     # Create empty pandas Series to store the resulting modulation depths.
     modulation_depth = pd.Series(None,
                                  name='AM depth (dB)',
-                                 index=pd.Index(oct_spectrogram.columns[::100], name='Time (s)')
+                                 index=pd.Index(oct_spectrogram.columns[::100] + time_skip, name='Time (s)')
                                  )
 
     for ti, t_select in enumerate(modulation_depth.index):
@@ -773,6 +777,7 @@ def amplitude_modulation_ioa(signal: list | np.ndarray,
 def amplitude_modulation_fukushima(signal: list | np.ndarray,
                                    fs: int | float | np.number,
                                    weighting: Literal['A', 'C'] | None = 'A',
+                                   time_skip: float = 5.,
                                    ) -> pd.Series:
     """
     Calculate the amplitude modulation with the Japanese Fast-Slow method proposed by Fukushima et al. [1]_.
@@ -783,8 +788,10 @@ def amplitude_modulation_fukushima(signal: list | np.ndarray,
         1D Array with the digital signal.
     fs: number
         The sampling frequency of the digital signal.
-    weighting: str, optional
+    weighting: str, optional (default = 'A')
         The name of the optional weighting curve to be used. Can be 'A' or 'C'.
+    time_skip: float, optional (default = 5.0)
+        Number of seconds to skip at the start of the signal, to avoid the ramp-up of the time-weighting functions.
 
     Returns
     -------
@@ -799,15 +806,17 @@ def amplitude_modulation_fukushima(signal: list | np.ndarray,
     """
     # Calculate the difference between the fast and slow time-weighted sound pressure levels.
     dl_a = l_time_weighted(signal, fs, 'fast', weighting) - l_time_weighted(signal, fs, 'slow', weighting)
+    # Skip the first 5 seconds, because of the ramp-up in the slow time weighting.
+    skip = int(time_skip * fs)
     # Limit the delta time series to multiples of 10s.
-    select = int(10 * fs) * int(dl_a.size / int(10 * fs))
+    select = int(10 * fs) * int((dl_a.size - skip) / int(10 * fs))
     # Split up into the 10s intervals.
-    dl_a = dl_a[:select].reshape((-1, int(10 * fs)))
+    dl_a = dl_a[skip:skip+select].reshape((-1, int(10 * fs)))
 
     # Calculate the 95th and 5th percentiles of each 10s interval, and return the differences as pandas Series.
     return pd.Series(np.percentile(dl_a, 95, axis=1) - np.percentile(dl_a, 5, axis=1),
                      name='AM depth (dB)',
-                     index=pd.Index(np.linspace(0, dl_a.shape[0] - 1, dl_a.shape[0], dtype=float) * 10.,
+                     index=pd.Index(np.linspace(0, dl_a.shape[0] - 1, dl_a.shape[0], dtype=float) * 10. + time_skip,
                                     name='Time (s)'
                                     )
                      )
