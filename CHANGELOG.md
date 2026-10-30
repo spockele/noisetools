@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ```pysqat``` sub-package:
   - SQAT has been updated to version 2.0. Only the elements required to run with ```PySQAT``` are kept in this repository.
 
+- ```sound_levels``` module:
+  - Added a time skip (default of 5.0s) to maintain parity with the time skip in the Fukushima function.
+
 
 ### Deprecated
 - ```pysqat``` sub-package will no longer be maintained, as the author of this toolbox has switched to using the GUI version of the official toolbox.
