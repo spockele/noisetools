@@ -91,83 +91,6 @@ The following **sound pressure level** (SPL) based metrics can be calculated usi
 
 The frequency weightings, the exponential time weightings and the energy averaging are verified against the reference values tabulated in IEC 61672-1:2013, and conform with the acceptance limits of performance classes 1 and 2 (see [validation](validation/sound_level_meter)).
 
-# Graphical user interface
-
-SQAT includes a graphical user interface (GUI) for quickly analysing or
-comparing a few sound files without writing any code. Every value and figure
-is computed by the SQAT functions themselves, so the GUI gives the same
-results as the codebase for the same input parameters.
-
-- Load .wav files and set their calibration (also individually for multiple channels).
-
-- Listen while looking: waveform and spectrogram with synchronised playback,
-  loops and filters.
-  
-- Setup and run analysis: sound level (IEC 61672-1) and any psychoacoustic metric implemented in SQAT.
-  
-- Compare the results for different signals in a matrix of single values, or with the plot of the
-  chosen analysis.
-   
-- Export results or save figures in different formats.
-
-The GUI is meant for exploratory work, such as checking a few signals or
-comparing alternatives side by side. To analyse a large number of signals,
-or to build scripted and reproducible workflows, we recommend calling the
-SQAT functions directly from your own code (see the [examples](examples/sound_level_meter) scripts in the
-repository).
-
-> [!TIP]
-> To open the GUI, run `startup_SQAT.m` once, then run `SQAT_GUI.m`.
-
-# Toolbox structure
-
-## Core directories
-
-These directories contain everything needed to run SQAT from your own code:
-
-- `psychoacoustic_metrics`: algorithms implementing the psychoacoustic
-  metrics available in SQAT (see [folder](psychoacoustic_metrics)).
-- `sound_level_meter`: scripts to obtain sound pressure levels using
-  different frequency weightings (A, B, C, D or Z) and time weightings
-  (Fast, Slow or Impulse) (see [folder](sound_level_meter)).
-- `utilities`: supporting functions used by the metrics and the sound level
-  meter (see [folder](utilities)).
-
-## Additional directories
-
-These directories are not required to run the toolbox, but help you use,
-verify and extend it:
-
-- `GUI`: the graphical user interface for quick analysis and comparison of a
-  few sound files (see [Graphical user interface](#graphical-user-interface)
-  and [folder](gui)).
-- `examples`: an example script for each metric (see [folder](examples)).
-- `sound_files`: reference sounds in .wav format, used mainly by the
-  `examples` scripts (see [folder](sound_files)).
-- `validation`: scripts used to validate each algorithm. Instructions on how
-  to run them are given in each folder and in the header of each script
-  (see [folder](validation)).
-- `publications`: scripts to reproduce figures and/or tables from
-  publications by the toolbox authors (see [folder](publications)).
-
-# How to use the toolbox
-
-The `main` branch of this repository is where SQAT is actively developed. It may therefore contain new features or changes that have not yet been fully verified, documented, or released. **For regular use, we strongly recommend downloading an official SQAT release instead of the current state of the repository.** Each release is a frozen version of the toolbox in which the implementations have been verified (see [validation](validation)), the changes relative to previous versions are documented in the [release notes](https://github.com/ggrecow/SQAT/releases), and a dedicated DOI is available on Zenodo. Using a release ensures that your results are reproducible and that you can cite exactly the version you used (see **How to cite this repository** section below).
-
-1. Download the latest SQAT release from one of the following sources, and unzip it anywhere on your computer:
-   - **GitHub:** open the [latest release](https://github.com/ggrecow/SQAT/releases/latest) page and, under *Assets*, download `Source code (zip)`.
-   - **Zenodo:** open [10.5281/zenodo.7934709](https://doi.org/10.5281/zenodo.7934709), which always resolves to the latest release, and download the zip file. Previous releases can be accessed in the *Versions* panel of the Zenodo page.
-
-   If you use git, you can also clone a specific release directly, e.g.: `git clone --branch vX.Y --depth 1 https://github.com/ggrecow/SQAT.git` (replace `vX.Y` with the desired release tag).
-
-2. After that, you need to add the relevant folders of the toolbox to the path of your MATLAB. Open and run the `startup_SQAT.m` script to automatically perform this task. In order to avoid conflicts, the `startup_SQAT.m` needs to be used every time MATLAB is (re)started.
-
-> [!TIP]
-> **If you just want to use the metrics, you can add manually only the relevant folders to the MATLAB path (e.g., `psychoacoustic_metrics`, `sound_level_meter`, and `utilities`).**
-
-> [!NOTE]
-> **Development version:** if you would like to test features that are not yet released, or to contribute to SQAT, you can clone the `main` branch (`git clone https://github.com/ggrecow/SQAT.git`). Please be aware that the codes in the development version may change without notice, and we do not recommend using them to produce results intended for publication. If you find any issue, please let us know by opening an issue.
-
 # How to cite this repository
 If you use this toolbox in your research, we would be grateful if you help us to gain visibility by citing SQAT. This is the main citation if you need to cite the toolbox repository itself:
 
@@ -396,10 +319,9 @@ If you would like to get in touch to report a bug, make suggestions or ask a que
 
 # Licensing
 
-SQAT is licensed under the **GPL-3.0** license, whose text is in the [`licenses`](licenses) folder. Contributors retain the copyright to their
-contributions.
+SQAT is licensed under the **GPL-3.0** license, whose text is in the [`LICENSE`](LICENSE) file. Contributors retain the copyright to their contributions.
 
-Some implementations in SQAT are licensed differently, because they derive from code released by their original authors under other terms. These files state their license in their own header and reproduce its text at the end of the file. Files under GPL-3.0 may depend on these; the resulting combined work is governed by the GPL-3.0. The permissively licensed files do not depend on any GPL-3.0 file and can be used standalone under their own terms. All license files can be found under [`licenses`](licenses).
+Some implementations in SQAT are licensed differently, because they derive from code released by their original authors under other terms. These files state their license in their own header and reproduce its text at the end of the file. Files under GPL-3.0 may depend on these; the resulting combined work is governed by the GPL-3.0. The permissively licensed files do not depend on any GPL-3.0 file and can be used standalone under their own terms.
 
 # Disclaimer
 

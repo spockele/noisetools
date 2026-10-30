@@ -1,2 +1,4 @@
-recursive-include noisetools\pysqat\SQAT\ *
+include noisetools\pysqat\*.m
+include noisetools\pysqat\*.mat
+exclude noisetools\pysqat\licenses
 include noisetools\wintaur.aurlite

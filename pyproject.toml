@@ -8,8 +8,8 @@ name='noisetools'
 version='0.2.1'
 description='A Python toolbox with all the signal analysis and research tools for my PhD.'
 readme='README.md'
-license = 'Apache-2.0 AND CC-BY-NC-4.0'
-license-files = ['LICENSE', 'noisetools/pysqat/SQAT/LICENSE']
+license = 'Apache-2.0 AND GPL-3.0'
+license-files = ['LICENSE', 'noisetools/pysqat/LICENSE']
 authors=[
     {'name' = 'Josephine Siebert Pockelé', email='j.s.pockele@tudelft.nl'}
 ]
@@ -37,11 +37,8 @@ classifiers=[
     'Topic :: Utilities',
 ]
 
-[tool.setuptools]
-include-package-data = true
-
 [tool.setuptools.packages.find]
-exclude = []
+include = ['noisetools.pysqat']
 
 [project.optional-dependencies]
 pysqat = [

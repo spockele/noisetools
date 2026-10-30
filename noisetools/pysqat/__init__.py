@@ -40,7 +40,7 @@ except ImportError as e:
                       'Make sure matlabengine is installed correctly to use the PySQAT package.')
 
 
-SQAT_PATH = os.path.join(os.path.dirname(__file__), 'SQAT')
+SQAT_PATH = os.path.dirname(__file__)
 
 
 @warnings.deprecated('PySQAT is deprecated, and will not be maintained after v0.2.1 of noisetools.')
@@ -72,7 +72,6 @@ class PySQAT:
 
         self.eng: mateng.MatlabEngine = mateng.start_matlab()
         self.eng.cd(SQAT_PATH)
-        self.eng.startup_SQAT(nargout=0)
 
     def stop_sqat(self,
                   ) -> None:
