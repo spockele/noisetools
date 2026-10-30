@@ -614,7 +614,7 @@ def amplitude_modulation_ioa(signal: list | np.ndarray,
             break
 
         # Gather the 10-second interval from the full signal spectrogram.
-        oct_spectrogram_select = oct_spectrogram.loc[:, t_select:t_select + 10.]
+        oct_spectrogram_select = oct_spectrogram.loc[:, t_select:t_select + 9.99]
         # Sum logarithmically over the frequency bands to obtain one SPL(t) signal.
         spl_sig = 20 * np.log10(np.sum(10 ** (oct_spectrogram_select.to_numpy() / 20), axis=0))
         spl_t = oct_spectrogram_select.columns.copy()
@@ -758,12 +758,15 @@ def amplitude_modulation_ioa(signal: list | np.ndarray,
             if verbose:
                 plt.figure(f'Spectrum t = {t_select} s')
                 plt.bar(fft_f, np.abs(reconstruct_fft) / (100**2), color=tableau[ti % len(tableau)], width=.05)
-                plt.ylim(0, .01)
 
                 plt.figure('Amplitude modulation')
                 plt.plot(spl_t, spl_reconstruct, color=tableau[ti % len(tableau)])
                 plt.plot(spl_t, len(spl_t) * [l5, ], ':', color=tableau[ti % len(tableau)])
                 plt.plot(spl_t, len(spl_t) * [l95, ], ':', color=tableau[ti % len(tableau)])
+
+        if verbose:
+            plt.figure(f'Spectrum t = {t_select} s')
+            plt.ylim(0, .01)
 
     if verbose:
         plt.figure('Amplitude modulation')
