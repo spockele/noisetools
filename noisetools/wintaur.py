@@ -118,13 +118,31 @@ class WinTAurCase(ConfigObj):
         for warn_msg in extra_warn:
             warnings.warn(warn_msg, category=UserWarning, stacklevel=2)
 
+    @staticmethod
+    def process_matrix_observers(observers:  list[int] | None,
+                                 ) -> str | None:
+        """
+
+        Parameters
+        ----------
+        observers
+
+        Returns
+        -------
+
+        """
+        if isinstance(observers, list):
+            return ';'.join(str(obs) for obs in observers)
+        else:
+            return None
+
     def generate_matrix(self,
                         labels: list[str],
                         turb: Literal['weak', 'medium', 'strong'] | Literal[0, 1] | list[Literal['weak', 'medium', 'strong'] | Literal[0, 1]] = 1,
                         grnd: Literal['snow', 'forest', 'grass', 'dirt_roadside', 'dirt', 'asphalt', 'concrete', 'perfect', 'absorb'] | list[Literal['snow', 'forest', 'grass', 'dirt_roadside', 'dirt', 'asphalt', 'concrete', 'perfect', 'absorb']] = 'grass',
                         mode: Literal['point', 'distribute', 'constant'] | list[Literal['point', 'distribute', 'constant']] = 'distribute',
                         n_sources: int | list[int] = 31,
-                        observers: list[int] | list[list[int]] | None = None,
+                        observers: list[int] | None | list[list[int] | None] = None,
                         mech: Literal['Total', 'TI', 'TE', 'ST', 'TP'] | list[Literal['Total', 'TI', 'TE', 'ST', 'TP']] = 'Total',
                         ):
         """
@@ -146,11 +164,13 @@ class WinTAurCase(ConfigObj):
         self['mode'] = 'matrix'
         self.write()
 
-        observers = np.array(observers, dtype=str)
-        if observers.ndim == 2:
-            observers = [';'.join(obs_list) for obs_list in observers]
-        elif observers.ndim == 1:
-            observers = len(labels) * [';'.join(observers)]
+        if isinstance(observers, list) and len(observers) == len(labels):
+            obs_in = observers
+            observers = list()
+            for obs in obs_in:
+                observers.append(self.process_matrix_observers(obs))
+        else:
+            observers = len(labels) * [self.process_matrix_observers(observers), ]
 
         params = {'turb': turb, 'grnd': grnd, 'mode': mode, 'n_sources': n_sources, 'observers': observers, 'mech': mech, }
 
