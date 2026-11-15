@@ -26,9 +26,12 @@ import pandas as pd
 import numpy as np
 
 
+__all__ = ['cfdbf_1d', 'functional_1d', 'clean_1d']
+
+
 def _cross_spectral_matrix(dat: np.ndarray | pd.DataFrame,
                            stft: spsig.ShortTimeFFT,
-                           f_range: tuple[int | float | np.number, int | float | np.number] | None = None,
+                           f_range: tuple[float, float] | None = None,
                            cal: np.ndarray | pd.DataFrame | None = None,
                            f_cal: np.ndarray | None = None,
                            ):
@@ -41,7 +44,7 @@ def _cross_spectral_matrix(dat: np.ndarray | pd.DataFrame,
     stft: scipy.signal.ShortTimeFFT
         Instance of the ShortTimeFFT class that matches the sampling frequency of the entered data. This instance will
         be used to calculate the STFT of the signals in dat.
-    f_range: tuple[int | float | np.number, int | float | np.number], optional (default = None)
+    f_range: tuple[float, float], optional (default = None)
         Tuple with minimum and maximum frequency (Hz) for which to calculate the CSM and return a masking array.
     cal: numpy.ndarray | pandas.DataFrame, optional (default = None)
         Calibration data in a 2-dimensional array or DataFrame. Microphones on axis 0, and frequency on axis 1.
@@ -92,10 +95,10 @@ def _cross_spectral_matrix(dat: np.ndarray | pd.DataFrame,
     return fltr, csm
 
 
-def _steering_vector_1d(f: int | float | np.number,
-                        scan_xy: tuple[int | float | np.number, int | float | np.number],
-                        scan_z: int | float | np.number,
-                        mic_xy: tuple[int | float | np.number, int | float | np.number],
+def _steering_vector_1d(f: float,
+                        scan_xy: tuple[float, float],
+                        scan_z: float,
+                        mic_xy: tuple[float, float],
                         mic_z: np.ndarray,
                         norm: bool = False,
                         ):
@@ -106,11 +109,11 @@ def _steering_vector_1d(f: int | float | np.number,
     ----------
     f: int | float | numpy.number
         Single frequency to determine the steering vector for.
-    scan_xy: tuple[int | float | np.number, int | float | np.number]
+    scan_xy: tuple[float, float]
         x and y coordinates (in metres) of the scan line.
     scan_z: int | float | numpy.number
         z coordinate (in metres) of the scan point on the scan line
-    mic_xy: tuple[int | float | np.number, int | float | np.number]
+    mic_xy: tuple[float, float]
         x and y coordinates (in metres) of the microphone array line.
     mic_z: numpy.ndarray
         z coordinates (in metres) of the individual microphones on the array line.
@@ -136,14 +139,14 @@ def _steering_vector_1d(f: int | float | np.number,
 
 def cfdbf_1d(dat: np.ndarray | pd.DataFrame,
              stft: spsig.ShortTimeFFT,
-             scan_xy: tuple[int | float | np.number, int | float | np.number],
+             scan_xy: tuple[float, float],
              scan_z: np.ndarray,
-             mic_xy: tuple[int | float | np.number, int | float | np.number],
+             mic_xy: tuple[float, float],
              mic_z: np.ndarray,
-             f_range: tuple[int | float | np.number, int | float | np.number] | None = None,
+             f_range: tuple[float, float] | None = None,
              cal: np.ndarray | pd.DataFrame | None = None,
              f_cal: np.ndarray | None = None,
-             dz_spi: int | float | np.number | None = None,
+             dz_spi: float | None = None,
              nz_spi: int | np.integer = 11,
              verbose: bool = False,
              ):
@@ -156,15 +159,15 @@ def cfdbf_1d(dat: np.ndarray | pd.DataFrame,
     stft: scipy.signal.ShortTimeFFT
         Instance of the ShortTimeFFT class that matches the sampling frequency of the entered data. This instance will
         be used to calculate the STFT of the signals in dat.
-    scan_xy: tuple[int | float | np.number, int | float | np.number]
+    scan_xy: tuple[float, float]
         x and y coordinates (in metres) of the scan line.
     scan_z: int | float | numpy.number
         z coordinate (in metres) of the scan point on the scan line
-    mic_xy: tuple[int | float | np.number, int | float | np.number]
+    mic_xy: tuple[float, float]
         x and y coordinates (in metres) of the microphone array line.
     mic_z: numpy.ndarray
         z coordinates (in metres) of the individual microphones on the array line.
-    f_range: tuple[int | float | np.number, int | float | np.number], optional (default = None)
+    f_range: tuple[float, float], optional (default = None)
         Tuple with minimum and maximum frequency (Hz) for which to calculate the CSM and return a masking array.
     cal: numpy.ndarray | pandas.DataFrame, optional (default = None)
         Calibration data in a 2-dimensional array or DataFrame. Microphones on axis 0, and frequency on axis 1.
@@ -218,12 +221,12 @@ def cfdbf_1d(dat: np.ndarray | pd.DataFrame,
 
 def functional_1d(dat: np.ndarray | pd.DataFrame,
                   stft: spsig.ShortTimeFFT,
-                  nu: int | float | np.number,
-                  scan_xy: tuple[int | float | np.number, int | float | np.number],
+                  nu: float,
+                  scan_xy: tuple[float, float],
                   scan_z: np.ndarray,
-                  mic_xy: tuple[int | float | np.number, int | float | np.number],
+                  mic_xy: tuple[float, float],
                   mic_z: np.ndarray,
-                  f_range: tuple[int | float | np.number, int | float | np.number] | None = None,
+                  f_range: tuple[float, float] | None = None,
                   cal: np.ndarray | pd.DataFrame | None = None,
                   f_cal: np.ndarray | None = None,
                   verbose: bool = False,
@@ -238,15 +241,15 @@ def functional_1d(dat: np.ndarray | pd.DataFrame,
         Instance of the ShortTimeFFT class that matches the sampling frequency of the entered data. This instance will
         be used to calculate the STFT of the signals in dat.
     nu
-    scan_xy: tuple[int | float | np.number, int | float | np.number]
+    scan_xy: tuple[float, float]
         x and y coordinates (in metres) of the scan line.
     scan_z: int | float | numpy.number
         z coordinate (in metres) of the scan point on the scan line
-    mic_xy: tuple[int | float | np.number, int | float | np.number]
+    mic_xy: tuple[float, float]
         x and y coordinates (in metres) of the microphone array line.
     mic_z: numpy.ndarray
         z coordinates (in metres) of the individual microphones on the array line.
-    f_range: tuple[int | float | np.number, int | float | np.number], optional (default = None)
+    f_range: tuple[float, float], optional (default = None)
         Tuple with minimum and maximum frequency (Hz) for which to calculate the CSM and return a masking array.
     cal: numpy.ndarray | pandas.DataFrame, optional (default = None)
         Calibration data in a 2-dimensional array or DataFrame. Microphones on axis 0, and frequency on axis 1.
@@ -282,11 +285,11 @@ def functional_1d(dat: np.ndarray | pd.DataFrame,
 def clean_1d(dat: np.ndarray | pd.DataFrame,
              stft: spsig.ShortTimeFFT,
              mode: Literal['psf', 'sc'],
-             scan_xy: tuple[int | float | np.number, int | float | np.number],
+             scan_xy: tuple[float, float],
              scan_z: np.ndarray,
-             mic_xy: tuple[int | float | np.number, int | float | np.number],
+             mic_xy: tuple[float, float],
              mic_z: np.ndarray,
-             f_range: tuple[int | float | np.number, int | float | np.number] | None = None,
+             f_range: tuple[float, float] | None = None,
              cal: np.ndarray | pd.DataFrame | None = None,
              f_cal: np.ndarray | None = None,
              loop_gain: float | np.floating | None = None,
@@ -305,15 +308,15 @@ def clean_1d(dat: np.ndarray | pd.DataFrame,
         Instance of the ShortTimeFFT class that matches the sampling frequency of the entered data. This instance will
         be used to calculate the STFT of the signals in dat.
     mode
-    scan_xy: tuple[int | float | np.number, int | float | np.number]
+    scan_xy: tuple[float, float]
         x and y coordinates (in metres) of the scan line.
     scan_z: int | float | numpy.number
         z coordinate (in metres) of the scan point on the scan line
-    mic_xy: tuple[int | float | np.number, int | float | np.number]
+    mic_xy: tuple[float, float]
         x and y coordinates (in metres) of the microphone array line.
     mic_z: numpy.ndarray
         z coordinates (in metres) of the individual microphones on the array line.
-    f_range: tuple[int | float | np.number, int | float | np.number], optional (default = None)
+    f_range: tuple[float, float], optional (default = None)
         Tuple with minimum and maximum frequency (Hz) for which to calculate the CSM and return a masking array.
     cal: numpy.ndarray | pandas.DataFrame, optional (default = None)
         Calibration data in a 2-dimensional array or DataFrame. Microphones on axis 0, and frequency on axis 1.
