@@ -21,12 +21,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added a time skip (default of 5.0s) to maintain parity with the time skip in the Fukushima function.
 
 
+- ```beamforming``` module:
+  - Changed all type hints to be consistent with other modules.
+
+
 ### Deprecated
 - ```pysqat``` sub-package will no longer be maintained, as the author of this toolbox has switched to using the GUI version of the official toolbox.
   - The included version of SQAT will not be updated beyond version 2.0 (unless for a critical fix in the official toolbox).
 
 - ```sound_levels``` module:
   - Function ```amplitude_modulation``` has been renamed to ```amplitude_modulation_ioa``` to avoid confusion with the F-S method.
+
+
+- ```WavFile``` class:
+  - Writing in the ```export``` function will be removed.
 
 
 [//]: # (### Removed)
@@ -138,6 +146,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - ```[propagation] constant```: sets the constant *x dB* amplification if ```mode = 'constant'```. 
   - ```[propagation] hub_diameter```: the rotor diameter used for the propagation effect calculations.
   - ```[propagation] n_sources```: the number of point sources used when ```mode = 'distribute```.
+
+
+- ```beamforming``` module with in-development beamforming functions focused on 1D beamforming.
+  - ```cfdbf_1d```: 1D Conventional Frequency Domain BeamForming (CFDBF) with optional Source-Power Integration (SPI).
+  - ```functional_1d```: 1D Functional frequency domain beamforming.
+  - ```clean_1d```: 1D Clean-PSF or Clean-SC beamforming.
+
 
 ### Changed
 - ```wintaur``` module: changed parameters in the configspec:
