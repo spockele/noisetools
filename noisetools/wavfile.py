@@ -67,7 +67,12 @@ class WavFile:
                  's16': (-32768, +32767, np.int16),
                  'u8': (0, 255, np.uint8),
                  }
-
+    
+    filename: str
+    fs: int
+    time: np.ndarray
+    _wav: np.ndarray
+    
     def __init__(self,
                  filename: str,
                  norm: int | float = 1.,
@@ -80,7 +85,7 @@ class WavFile:
         self.filename = filename if filename.endswith('.wav') else filename + '.wav'
 
         if wav is None:
-            self.fs, wav = spio.wavfile.read(filename)
+            fs, wav = spio.wavfile.read(filename)
 
             if wav.ndim == 1:
                 wav = wav.reshape((-1, 1))
@@ -95,7 +100,7 @@ class WavFile:
                 raise ValueError(f'Parameter wav should be a 2D numpy array.')
             # Check if the array has the correct shape.
             elif wav.shape[1] > 2:
-                raise ValueError(f'Axis 1 of parameter wav should have size 2, got {wav.shape[1]}')
+                raise ValueError(f'Axis 1 of parameter wav should have size 2, got {wav.shape[1]}.')
 
             # Warn the user if a wav file with the given name already exists.
             if os.path.isfile(self.filename):
@@ -103,11 +108,9 @@ class WavFile:
                               stacklevel=3 if internal else 2,
                               )
 
-            self.fs = fs
-
         # It is now certain the variable _wav is filled.
         self._wav: np.ndarray = wav.copy()
-        self.fs: int
+        self.fs: int = fs
 
         # Convert to 32-bit floats, to allow work with direct Pascal pressures.
         if self._wav.dtype != np.float32:
@@ -131,7 +134,7 @@ class WavFile:
 
         # Apply both calibration and normalisation factors to the wav file data.
         self._wav: np.ndarray = cal * self._wav / norm
-        self.time = np.linspace(0, self.duration, self.size, endpoint=False)
+        self.time: np.ndarray = np.linspace(0, self.duration, self.size, endpoint=False)
 
     @property
     @warnings.deprecated('The attribute WavFile.length will be replaced with WavFile.size.')
@@ -155,21 +158,21 @@ class WavFile:
             return self._wav[:, 1]
 
     @property
-    def left(self) -> np.ndarray[np.float32]:
+    def left(self) -> np.ndarray:
         if self.mono:
             raise AttributeError('Mono WavFile objects do not contain attribute WavFile.left.')
         else:
             return self._wav[:, 0]
 
     @property
-    def right(self) -> np.ndarray[np.float32]:
+    def right(self) -> np.ndarray:
         if self.mono:
             raise AttributeError('Mono WavFile objects do not contain attribute WavFile.right.')
         else:
             return self._wav[:, 1]
 
     @property
-    def sig(self) -> np.ndarray[np.float32]:
+    def sig(self) -> np.ndarray:
         if self.mono:
             return self._wav.flatten()
         else:
@@ -203,7 +206,7 @@ class WavFile:
         mono_str = 'mono' if self.mono else 'stereo'
         return f"<'{self.filename}' ({self.duration_string}) ({mono_str})>"
 
-    def __add__(self, other):
+    def __add__(self, other: WavFile) -> WavFile:
         if not isinstance(other, self.__class__):
             raise NotImplementedError('WavFile only supports addition between WavFile instances.')
 
@@ -220,8 +223,7 @@ class WavFile:
         else:
             return self.__class__(self.filename, wav=self._wav + other._wav, fs=self.fs)
 
-
-    def __mul__(self, other):
+    def __mul__(self, other: int | float | np.number) -> WavFile:
         if not (isinstance(other, int) or isinstance(other, float) or isinstance(other, np.number)):
             raise NotImplementedError('WavFile only support multiplication by a constant value.')
 
@@ -229,13 +231,13 @@ class WavFile:
 
     __rmul__ = __mul__
 
-    def __truediv__(self, other):
+    def __truediv__(self, other: int | float | np.number) -> WavFile:
         if not (isinstance(other, int) or isinstance(other, float) or isinstance(other, np.number)):
             raise NotImplementedError('WavFile only support division by a constant value.')
 
         return self.__class__(self.filename, wav=self._wav / other, fs=self.fs)
 
-    def __rtruediv__(self, other):
+    def __rtruediv__(self, other: int | float | np.number) -> WavFile:
         if not (isinstance(other, int) or isinstance(other, float) or isinstance(other, np.number)):
             raise NotImplementedError('WavFile only support division by a constant value.')
 
@@ -269,7 +271,7 @@ class WavFile:
                          left_array: np.ndarray,
                          right_array: np.ndarray,
                          fs: int,
-                         ):
+                         ) -> WavFile:
         """
         Create an instance of WavFile from a left and right signal array
 
@@ -304,7 +306,7 @@ class WavFile:
                          filename: str,
                          sig_array: np.ndarray,
                          fs: int,
-                         ):
+                         ) -> WavFile:
         """
         Create an instance of WavFile from a mono signal array
 
@@ -384,7 +386,7 @@ class WavFile:
     def resample(self,
                  fs: int,
                  filename: str | None = None,
-                 ):
+                 ) -> WavFile:
         """
         Resample this wav file to a new sampling frequency.
 
@@ -468,7 +470,7 @@ class WavFile:
                fs: int | None = None,
                write: bool = False,
                pcm: Literal['s32', 's16', 'u8'] = 's32',
-               ):
+               ) -> WavFile:
         """
         Export the signal section where t0 <= WavFile.t < t1, to a new WavFile instance.
 
@@ -485,9 +487,11 @@ class WavFile:
             DEPRECATED!
             Sampling frequency for optional resampling before export.
         write: bool, optional
+            DEPRECATED!
             Write the information of the new instance to a WAV file immediately.
             IMPORTANT: This will ALWAYS overwrite previous wav files with the same filename!
         pcm: Literal['s32', 's16', 'u8'], optional (default='s32')
+            DEPRECATED!
             Convert the signal to different pcm format before writing.
             Cannot write in s24, because this is not supported by Scipy.
 
@@ -497,7 +501,8 @@ class WavFile:
 
         """
         if fs is not None:
-            warnings.warn('Resampling of signals in WavFile.export with parameter ```fs``` is deprecated.',
+            warnings.warn('Resampling of signals in WavFile.export() with parameter ```fs``` is deprecated. '
+                          'Use WavFile.resample() on the exported WavFile instance instead.',
                           DeprecationWarning, stacklevel=2,
                           )
             # Temporary patch to keep this working through the deprecation.
@@ -522,14 +527,18 @@ class WavFile:
         if filename is None:
             filename = self.filename.replace('.wav', '_export.wav')
         elif filename == self.filename and os.path.isfile(self.filename):
-            warnings.warn(f"Filename of the WavFile export equals the original filename ({self.filename}). It is "
-                          f"recommended to choose a different filename for exporting sections of the signal.",
+            warnings.warn(f"Filename of the WavFile export equals the original filename ({self.filename}). "
+                          f"It is recommended to choose a different filename for exporting a section of the signal.",
                           stacklevel=2,
                           )
 
         wavfile = self.__class__(filename, wav=self._wav[select, :], fs=self.fs)
 
         if write:
+            warnings.warn('Writing wav files in WavFile.export() with parameter ```write``` is deprecated. '
+                          'Use WavFile.write() on the exported WavFile instance instead.',
+                          DeprecationWarning, stacklevel=2,
+                          )
             wavfile.write(overwrite=True, pcm=pcm)
 
         return wavfile

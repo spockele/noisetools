@@ -13,7 +13,7 @@ license-files = ['LICENSE', 'noisetools/pysqat/LICENSE']
 authors=[
     {'name' = 'Josephine Siebert Pockelé', email='j.s.pockele@tudelft.nl'}
 ]
-requires-python='>=3.9'
+requires-python='>=3.14'
 dependencies=[
     'numpy>=2.0.0',
     'scipy>=1.12.0',
