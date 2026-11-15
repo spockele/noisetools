@@ -41,15 +41,25 @@ class OctaveBand:
     order: int, optional (default = 3)
         Order b of the octave bands. This will result in 1/b octave bands.
     band_range: tuple[int, int], optional
-        Range of band numbers to use for this instance. Required parameter for order not in [1, 3, 6, 12]!
-        Defaults to None, which results in a band range to cover frequencies from 2 Hz to 26 kHz.
+        Range of band numbers to use for this instance.
+        Defaults to None, which results in:
+         - Order == 1: bands -5 to 4 (incl.) to match IEC standard definition.
+         - Order == 3: bands -16 to 13 (incl.) to match IEC standard definition.
+         - Order != 1 or 3: a band range to cover frequencies from 22.387 Hz to 22.387 kHz.
+    freq_range: tuple[float, float], optional
+        Frequency range to cover with this OctaveBand instance. OctaveBand will select all bands that fully cover the
+        given frequency range. The actual frequency range of the OctaveBand instance will be equal to or wider
+        than the given range.
 
     Attributes
     ----------
+    order: int
+        Order b of the octave bands in this instance.
+        This OctaveBand instance contains information about 1/b octave bands.
     f: pd.DataFrame
         DataFrame containing the frequency information of this OctaveBand object.
         Index contains the band numbers. Columns 'fm', 'f1', 'f2' contain the central, lower, and upper frequencies of
-        the bands, respectively. 'df' defines the bandwidth of each band.
+        the bands, respectively. 'df' defines the width of each band.
 
     References
     ----------
@@ -74,12 +84,10 @@ class OctaveBand:
             band_range_0 = (2 * order * (np.log10(freq_range[0] / 1e3) / np.log10(g)) + 1) / 2
             band_range_1 = (2 * order * (np.log10(freq_range[1] / 1e3) / np.log10(g)) - 1) / 2
             band_range = (int(np.floor(band_range_0)), int(np.ceil(band_range_1)))
-            # print(band_range)
 
-        bands = np.arange(band_range[0], band_range[1] + 1)
+        bands = np.arange(band_range[0], band_range[1] + 1, dtype=int)
 
-        self.order = order
-        self.band_range = (band_range[0], band_range[1] - 1)
+        self.order: int = order
         self.f = pd.DataFrame(index=pd.Index(bands, name='band', dtype=int),
                               columns=['f1', 'fm', 'f2', 'df'],
                               dtype=float
@@ -89,8 +97,6 @@ class OctaveBand:
         self.f.loc[:, 'f1'] = self.f.loc[:, 'fm'] * g ** (-1 / (2 * order))
         self.f.loc[:, 'f2'] = self.f.loc[:, 'fm'] * g ** (1 / (2 * order))
         self.f.loc[:, 'df'] = self.f.loc[:, 'f2'] - self.f.loc[:, 'f1']
-
-        # print(f'{round(self.f.iloc[0]['f1'])} Hz - {round(self.f.iloc[-1]['f2'])} Hz')
 
     def f_to_band(self,
                   f: np.ndarray | Iterable,
@@ -266,8 +272,8 @@ class OctaveBand:
         return spsig.butter(order, wn, btype='bandpass', analog=analog, output=output, fs=fs)
 
     def filter_signal(self,
-                      signal: list | np.ndarray,
-                      fs: int | float | np.number,
+                      signal: np.ndarray,
+                      fs: float | int,
                       band: int,
                       ) -> np.ndarray:
         """
@@ -275,9 +281,9 @@ class OctaveBand:
 
         Parameters
         ----------
-        signal: array_like
-            Array with the digital signal.
-        fs: float
+        signal: numpy.ndarray
+            1D Array with the digital signal.
+        fs: float | int
             The sampling frequency of the digital signal.
         band: int
             Band number to design the band filter for.
