@@ -14,9 +14,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added parameter ```complete``` to ```amplitude_modulation_ioa``` in line with the ```octave_spectrogram``` function.
 
 
+- ```wintaur``` sub-package:
+  - Merged the full [WinTAur Lite](https://gitlab.tudelft.nl/jpockele/wintaur-lite) auralisation code into the ```wintaur``` module as a sub-package of ```noisetools```. This merger includes:
+    - All run functions of the ```WinTAurProject``` and ```WinTAurCase``` classes.
+    - Propagation modelling functions in the ```wintaur.propagation``` module.
+    - Sound reconstruction / auralisation functions in the ```wintaur.sound_reconstruction``` module.
+  - The full git history of the [WinTAur Lite](https://gitlab.tudelft.nl/jpockele/wintaur-lite) repository has been merged into this repository.
+
+
 ### Changed
 - ```pysqat``` sub-package:
   - SQAT has been updated to version 2.0. Only the elements required to run with ```PySQAT``` are kept in this repository.
+
 
 - ```sound_levels``` module:
   - Added a time skip (default of 5.0s) to maintain parity with the time skip in the Fukushima function.
@@ -29,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Deprecated
 - ```pysqat``` sub-package will no longer be maintained, as the author of this toolbox has switched to using the GUI version of the official toolbox.
   - The included version of SQAT will not be updated beyond version 2.0 (unless for a critical fix in the official toolbox).
+
 
 - ```sound_levels``` module:
   - Function ```amplitude_modulation``` has been renamed to ```amplitude_modulation_ioa``` to avoid confusion with the F-S method.
