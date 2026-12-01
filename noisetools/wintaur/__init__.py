@@ -115,7 +115,7 @@ class WinTAurCase(ConfigObj):
         h2_noise_path = h2.noise_fname(self.project_path, self['hawc2_noise']['fname'], 1)
         # Check for HAWC2 output files.
         if not os.path.exists(h2_noise_path) and not self['hawc2_noise']['run'] and not new:
-            raise FileNotFoundError(f"Case {self.case_name}, Section hawc2_noise, entry 'run': "
+            raise FileNotFoundError(f"Case '{self.case_name}', Section 'hawc2_noise', entry 'run': "
                                     f"No HAWC2 noise output found for this case. Set hawc2_noise.run to True.")
 
         # Go over the errors in the validation.
@@ -123,7 +123,7 @@ class WinTAurCase(ConfigObj):
             # If there is an actual Exception, change the message and raise it.
             if issubclass(type(error), Exception):
                 msg = error.args[0]
-                msg = f"Case {self.case_name}, Section {section}, entry '{key}': " + msg
+                msg = f"Case '{self.case_name}', Section '{section}', entry '{key}': " + msg
                 error.args = (msg,)
                 raise error
 
@@ -132,7 +132,7 @@ class WinTAurCase(ConfigObj):
             elif isinstance(error, bool) and not (section[0] == 'hawc2_noise' and not self['hawc2_noise']['run']):
                 if not error:
                     raise VdtMissingValue(
-                        f"Case {self.case_name}, Section {section}, entry '{key}': no value provided.")
+                        f"Case '{self.case_name}', Section '{section}', entry '{key}': no value provided.")
 
         # Initialise collection of warnings for extra values.
         extra_warn = []
@@ -141,12 +141,12 @@ class WinTAurCase(ConfigObj):
         # Loop over these extra entries.
         for section, key in extra_values:
             extra_warn.append(
-                f"Case {self.case_name}, Section {list(section)}, entry '{key}': this entry is not used by WinTAur.", )
+                f"Case '{self.case_name}', Section '{list(section)}', entry '{key}': this entry is not used by WinTAur.", )
 
         # Raise a VdtMissingValue in case no observers are defined.
         if not self['observers']:
             raise VdtMissingValue(
-                f"Case {self.case_name}, {self.case_path}: Section ['observers']: no observers defined.")
+                f"Case '{self.case_name},' Section ['observers']: no observers defined.")
 
         # Only after that, warn the user of extra entries in the case file.
         for warn_msg in extra_warn:
