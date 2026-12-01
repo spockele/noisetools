@@ -34,9 +34,9 @@ def read_hawc2_res(model_path: str | os.PathLike,
     return read_res(model_path, output_filename, numbered_columns)
 
 def read_res(model_path: str | os.PathLike,
-                   output_filename: str | os.PathLike,
-                   numbered_columns: bool = False,
-                   ) -> tuple[pd.DataFrame, pd.DataFrame]:
+             output_filename: str | os.PathLike,
+             numbered_columns: bool = False,
+             ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """
     Read the HAWC2 simulation output files for a given file name. The HAWC2 output has to be set to ASCII format.
 
