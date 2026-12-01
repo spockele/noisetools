@@ -15,13 +15,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from noisetools.sound_levels import ospl_t
-from noisetools.wavfile import WavFile
-from noisetools.pysqat import PySQAT
 from wintaur_lite import WinTAurCase
 from wetb.hawc2 import HTCFile
-import pandas as pd
-import numpy as np
 import shutil
 import time
 import os

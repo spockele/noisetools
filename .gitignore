@@ -148,7 +148,7 @@ docs/
 verification/sound_reconstruction_data
 
 # Excluding HAWC2 model folders
-nrel/
+nrel_test/
 ntk500-41/data/
 ntk500-41/dll/
 ntk500-41/log/

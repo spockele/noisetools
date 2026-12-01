@@ -538,10 +538,15 @@ class WinTAurCase(wt.WinTAurCase):
                 # Auralise this matrix variation for all observer positions that are listed in the matrix entry.
                 for obs, observer in self['observers'].items():
                     print(f'\t> Observer position {obs}.')
-                    if obs in observers[label] or observers[label][0] == 'nan':
+                    # Skip existing WAV files.
+                    if os.path.exists(f'{self.wav_path}/{self.case_name}/mic{obs}_{label}.wav'):
+                        print(f'\t - Already exists. Skipped.')
+                    # Run case.
+                    elif obs in observers[label] or observers[label][0] == 'nan':
                         self.run_obs(obs, tuple(observer['pos']), False, label, matrix.loc[label])
+                    # Or skip if it is not in the matrix.
                     else:
-                        print(f'\t - Skipped.')
+                        print(f'\t - Not in Matrix. Skipped.')
 
                 print()
 
@@ -562,7 +567,7 @@ class WinTAurProject(wt.WinTAurProject):
 
         for case in cases:
             print(f'Running case: {case}')
-            WinTAurCase(self.project_path, case).run()
+            self.load_case(case).run()
 
 
 def main():
