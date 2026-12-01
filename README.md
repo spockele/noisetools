@@ -68,30 +68,3 @@ The authors recommend manually installing the matlabengine version compatible wi
 ## Copyright Notices
 
 Copyright 2026 Josephine Pockelé
-
-Licensed under the Apache License, Version 2.0 (the "License"); 
-you may not use this file except in compliance with the License. 
-You may obtain a copy of the License at
-
-http://www.apache.org/licenses/LICENSE-2.0
-
-Unless required by applicable law or agreed to in writing, software 
-distributed under the License is distributed on an "AS IS" BASIS, 
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. 
-See the License for the specific language governing permissions and 
-limitations under the License.
-
----
-
-Technische Universiteit Delft hereby disclaims all copyright interest in the program “noisetools”, a Python toolbox for noise analysis in scientific research, written by the Author(s).<br>
-Henri Werij, Faculty of Aerospace Engineering, Technische Universiteit Delft.
-
-SQAT 1.3 [(available on GitHub)](https://github.com/ggrecow/SQAT) [[3](#greco2023)], is included in this work under the terms of the CC BY-NC 4.0 license.
-
-
-## References
-<a id="iec61260">[1]</a> International Electrotechnical Commission (IEC), ‘Electroacoustics - Octave-band and fractional-octave-band filters - Part 1: Specifications’, International Standard IEC 61260-1:2014, Feb. 2014.
-
-<a id="iec61672">[2]</a> International Electrotechnical Commission (IEC), ‘Electroacoustics - Sound Level Meters - Part 1: Specifications’, International Standard IEC 61672-1:2013, Sep. 2013.
-
-<a id="greco2023">[3]</a> G. F. Greco, R. Merino-Martínez, and A. Osses, SQAT: a sound quality analysis toolbox for MATLAB. (Jan. 13, 2025). Zenodo. DOI: [10.5281/ZENODO.14641811](https://doi.org/10.5281/ZENODO.14641811)
