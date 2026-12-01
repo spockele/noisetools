@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - ```sound_levels``` module:
   - Added function ```amplitude_modulation_fukushima``` with the Japanese F-S method to calculate wind turbine noise amplitude modulation.
+  - Added parameter ```complete``` to ```amplitude_modulation_ioa``` in line with the ```octave_spectrogram``` function.
 
 
 ### Changed

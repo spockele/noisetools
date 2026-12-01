@@ -549,6 +549,7 @@ def amplitude_modulation_ioa(signal: list | np.ndarray,
                              freq_range: Literal['low', 'reference', 'high'] | tuple[float, float] = 'reference',
                              verbose: bool = False,
                              time_skip: float = 5.,
+                             complete: bool = False,
                              ) -> pd.Series:
     """
     Implementation of the amplitude modulation algorithm described by Bass et al. [1]_
@@ -574,6 +575,10 @@ def amplitude_modulation_ioa(signal: list | np.ndarray,
         Also turns on plotting of the detrended SPL(t) and filtered SPL(t).
     time_skip: float, optional (default = 5.0)
         Number of seconds to skip at the start of the signal. This is included for parity with the fukushima function.
+complete: bool, optional (default=True)
+        In case the final timestep does not cover the full delta_t, this parameter indicates whether to still
+        calculate the last step. Example: signal.size = 95500, fs=48000, delta_t = 1., then complete=True will result
+        in two OSPL timesteps, while complete=False will result in only one OSPL timestep.
 
     Returns
     -------
@@ -597,15 +602,18 @@ def amplitude_modulation_ioa(signal: list | np.ndarray,
                         f'Expected str or tuple[float, float], got {type(freq_range)}.')
 
     # 0) Calculate the 1/3 octave band spectrogram with timestep 100ms.
-    oct_spectrogram = octave_spectrogram(signal, fs, weighting, .1, octave, complete=True, centered=False)
+    oct_spectrogram = octave_spectrogram(signal, fs, weighting, .1, octave, complete=complete, centered=False)
 
     # Define the FFT frequencies of the FFT{SPL(t)}.
     fft_f = np.fft.rfftfreq(100, .1)
 
+    # Filter out incomplete timesteps from the 1/3 octave spectrogram
+    idx = pd.Index(oct_spectrogram.columns[::100] + time_skip, name='Time (s)')
+    idx = idx if complete or idx[-1] + 9.99 <= oct_spectrogram.columns[-1] else idx[:-1]
     # Create empty pandas Series to store the resulting modulation depths.
     modulation_depth = pd.Series(None,
                                  name='AM depth (dB)',
-                                 index=pd.Index(oct_spectrogram.columns[::100] + time_skip, name='Time (s)')
+                                 index=idx
                                  )
 
     for ti, t_select in enumerate(modulation_depth.index):
