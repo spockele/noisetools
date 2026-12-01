@@ -16,11 +16,12 @@ authors=[
 requires-python='>=3.14'
 dependencies=[
     'numpy>=2.0.0',
-    'scipy>=1.12.0',
-    'matplotlib>=3.8.3',
+    'scipy',
+	'pandas',
+    'matplotlib',
     'configobj>=5.0.9',
-	'pandas>=2.2.2',
-    'nptdms>=1.10',
+    'nptdms',
+    'wetb',
 ]
 classifiers=[
     'Development Status :: 4 - Beta',
@@ -38,7 +39,7 @@ classifiers=[
 ]
 
 [tool.setuptools.packages.find]
-include = ['noisetools.pysqat']
+include = ['noisetools.pysqat', 'noisetools.wintaur']
 
 [project.optional-dependencies]
 pysqat = [
@@ -53,4 +54,4 @@ dev = [
 ]
 
 [project.urls]
-source = 'https://gitlab.tudelft.nl/jpockele/josephines-bag-of-tricks'
+source = 'https://github.com/spockele/noisetools'

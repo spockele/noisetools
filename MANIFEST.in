@@ -1,6 +1,8 @@
 include noisetools\pysqat\*.m
 include noisetools\pysqat\*.mat
 exclude noisetools\pysqat\licenses
-include noisetools\wintaur.aurlite
 include noisetools\array_calibration.csv
 include noisetools\octave_band_limits.csv
+include noisetools\wintaur\*.py
+include noisetools\wintaur\configspec.aurlite
+exclude data_acquisition\*py
